@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/ui/Icon';
@@ -33,6 +34,17 @@ function Player({ url, title }: { url: string; title: string }) {
   });
   // Until the first tap the player is just a black box, invisible on the dark theme.
   const [started, setStarted] = useState(false);
+  // Leaving the screen (another tab, or a page pushed on top) keeps it mounted, so the
+  // video would play on unseen. Pause it then, unless it's in picture-in-picture.
+  const inPip = useRef(false);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (!inPip.current) player.pause();
+      },
+      [player],
+    ),
+  );
   const { colors } = useTheme();
   return (
     <View style={[styles.frame, { borderColor: colors.border }]}>
@@ -42,6 +54,8 @@ function Player({ url, title }: { url: string; title: string }) {
         nativeControls={started}
         contentFit="contain"
         allowsPictureInPicture
+        onPictureInPictureStart={() => (inPip.current = true)}
+        onPictureInPictureStop={() => (inPip.current = false)}
         accessibilityLabel={`Video: ${title}`}
       />
       {started ? null : (
