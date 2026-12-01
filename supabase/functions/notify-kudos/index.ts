@@ -37,11 +37,7 @@ Deno.serve(async (req) => {
 
   const [{ data: seller }, { data: kudos }] = await Promise.all([
     db.from('profiles').select('notify_kudos').eq('id', sale.user_id).single(),
-    db
-      .from('sale_kudos')
-      .select('created_at, profiles(full_name)')
-      .eq('sale_id', saleId)
-      .order('created_at', { ascending: false }),
+    db.from('sale_kudos').select('user_id, created_at').eq('sale_id', saleId).order('created_at', { ascending: false }),
   ]);
   if (seller?.notify_kudos === false || !kudos?.length) return Response.json({ sent: 0 });
 
@@ -49,7 +45,9 @@ Deno.serve(async (req) => {
   const list = (tokens ?? []).map((t) => t.token as string);
   if (!list.length) return Response.json({ sent: 0 });
 
-  const latest = (kudos[0].profiles as unknown as { full_name: string } | null)?.full_name ?? 'A teammate';
+  // Givers link to auth.users (migration 0020), so look the newest one's name up separately.
+  const { data: giver } = await db.from('profiles').select('full_name').eq('id', kudos[0].user_id).maybeSingle();
+  const latest = giver?.full_name ?? 'A teammate';
   const others = kudos.length - 1;
   const who = others === 0 ? latest : `${latest} and ${others} ${others === 1 ? 'other' : 'others'}`;
   const what = sale.kind === 'membership' ? 'your membership' : 'your $150+ order';
