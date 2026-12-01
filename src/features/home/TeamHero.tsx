@@ -28,20 +28,23 @@ export function TeamHero({ onPress }: { onPress?: () => void }) {
         accessibilityRole="button"
         accessibilityLabel="Welcome to the Movement. Explore our culture: photos and videos from our events"
         style={[styles.card, { borderColor: colors.border }]}>
-        <View style={styles.photo}>
-          <Image
-            source={require('@/assets/team-photo.jpg')}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={300}
-            accessibilityLabel="The Invictus team together at an event"
-          />
-          <LinearGradient
-            colors={['rgba(11,11,15,0)', 'rgba(11,11,15,0.35)', INK]}
-            locations={[0.86, 0.95, 1]}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
+        <View style={styles.photoFrame}>
+          <View style={styles.photo}>
+            <Image
+              source={require('@/assets/team-photo.jpg')}
+              style={StyleSheet.absoluteFill}
+              // Whole photo, never trimmed (any spare space is the card's own black).
+              contentFit="contain"
+              transition={300}
+              accessibilityLabel="The Invictus team together at an event"
+            />
+            <LinearGradient
+              colors={['rgba(11,11,15,0)', 'rgba(11,11,15,0.35)', INK]}
+              locations={[0.86, 0.95, 1]}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+          </View>
         </View>
         <Animated.View entering={FadeInDown.delay(150).duration(500)} style={styles.copy}>
           <Text variant="caption" style={[styles.eyebrow, { color: palettes.dark.brandText }]}>
@@ -77,11 +80,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: INK,
   },
+  // Padding, not margins, on the frame: iPhone Safari sized a box with margins and an
+  // aspect ratio from the full width, which made it too tall and trimmed the sides.
+  photoFrame: { paddingTop: Spacing.md, paddingHorizontal: Spacing.md },
   /**
    * Source photo is 1093 × 608; the box matches it exactly so no one is cropped. Its rounded
    * frame is black in the file, and it sits the same distance from the top and both sides.
    */
-  photo: { aspectRatio: 1093 / 608, marginTop: Spacing.md, marginHorizontal: Spacing.md },
+  photo: { width: '100%', aspectRatio: 1093 / 608 },
   copy: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.xs, paddingBottom: Spacing.xl, gap: Spacing.xxs },
   eyebrow: { letterSpacing: 1.6, fontWeight: '700' },
   title: { color: '#FFFFFF' },
