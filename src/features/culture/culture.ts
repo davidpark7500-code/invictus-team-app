@@ -218,7 +218,8 @@ async function uploadVideo(asset: ImagePicker.ImagePickerAsset, base: string, to
   const paths = [path];
   try {
     const thumbPath = `${base}-thumb.jpg`;
-    const bytes = await videoStill(asset.uri);
+    // Never let a still hold up the upload: give up after 10 seconds.
+    const bytes = await withTimeout(Platform.OS === 'web' ? webVideoStill(asset.file) : videoStill(asset.uri), 10000);
     if (bytes) {
       thumbUrl = await putBytes(thumbPath, bytes, 'image/jpeg');
       paths.push(thumbPath);
@@ -237,7 +238,6 @@ async function uploadVideo(asset: ImagePicker.ImagePickerAsset, base: string, to
 }
 
 async function videoStill(uri: string): Promise<Uint8Array | null> {
-  if (Platform.OS === 'web') return null;
   const player = createVideoPlayer(uri);
   try {
     const [thumb] = await player.generateThumbnailsAsync([1]);
@@ -251,6 +251,39 @@ async function videoStill(uri: string): Promise<Uint8Array | null> {
     return saved.base64 ? base64ToBytes(saved.base64) : null;
   } finally {
     player.release();
+  }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([work, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+}
+
+/** On a computer: play the file silently in the page, seek to one second and draw that frame. */
+async function webVideoStill(file?: File): Promise<Uint8Array | null> {
+  if (!file) return null;
+  const src = URL.createObjectURL(file);
+  try {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = src;
+    await new Promise((resolve, reject) => {
+      video.onloadeddata = resolve;
+      video.onerror = reject;
+    });
+    video.currentTime = Math.min(1, (video.duration || 2) / 2);
+    await new Promise((resolve) => (video.onseeked = resolve));
+    const width = Math.min(THUMB_WIDTH, video.videoWidth);
+    const height = Math.round((video.videoHeight * width) / video.videoWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')?.drawImage(video, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } finally {
+    URL.revokeObjectURL(src);
   }
 }
 
@@ -275,8 +308,9 @@ export async function updateItem(
 /** Renames an album: moves every item in it. */
 export async function renameAlbum(from: string, to: string): Promise<string | null> {
   if (!supabase) return 'Not connected to the server.';
-  const { error } = await supabase.from('culture_items').update({ album: to }).eq('album', from);
-  return error ? error.message : null;
+  const { data, error } = await supabase.from('culture_items').update({ album: to }).eq('album', from).select('id');
+  if (error) return error.message;
+  return data?.length ? null : 'Only admins can rename albums.';
 }
 
 export async function deleteItem(item: CultureItem): Promise<string | null> {

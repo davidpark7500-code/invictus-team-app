@@ -12,7 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Text } from '@/components/ui/Text';
 import { confirmDestructive } from '@/features/admin/form';
-import { type CultureItem, deleteItems, groupAlbums, setCaptions, useCulture } from '@/features/culture/culture';
+import { type CultureItem, deleteItems, groupAlbums, renameAlbum, setCaptions, useCulture } from '@/features/culture/culture';
 import { CultureGrid } from '@/features/culture/CultureGrid';
 import { CultureViewer } from '@/features/culture/CultureViewer';
 import { useAuth } from '@/lib/AuthProvider';
@@ -88,6 +88,15 @@ export default function CultureScreen() {
           <Text variant="caption" color="textTertiary" style={styles.tip}>
             Tip: open a photo to edit its caption or delete it, or tap Select to delete or caption several at once.
           </Text>
+        ) : null}
+        {isAdmin && !selecting && filter !== ALL ? (
+          <RenameAlbum
+            name={filter}
+            onRenamed={(to) => {
+              setFilter(to);
+              reload();
+            }}
+          />
         ) : null}
         {selecting ? (
           <Text variant="subheadline" color="textSecondary" style={styles.tip}>
@@ -261,6 +270,68 @@ function SelectionBar({ chosen, onCancel, onDone }: { chosen: CultureItem[]; onC
   );
 }
 
+/** Admins: rename the album being viewed (moves every photo and video in it). */
+function RenameAlbum({ name, onRenamed }: { name: string; onRenamed: (to: string) => void }) {
+  const { colors } = useTheme();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!editing) {
+    return (
+      <Button
+        label={`Rename “${name}”`}
+        icon="edit"
+        variant="quiet"
+        onPress={() => {
+          setValue(name);
+          setError(null);
+          setEditing(true);
+        }}
+      />
+    );
+  }
+  const save = async () => {
+    const to = value.trim();
+    if (!to) return setError('The album needs a name.');
+    if (to === name) return setEditing(false);
+    setBusy(true);
+    const err = await renameAlbum(name, to);
+    setBusy(false);
+    if (err) return setError(err);
+    setEditing(false);
+    onRenamed(to);
+  };
+  return (
+    <Card>
+      <View style={styles.renameBox}>
+        <Text variant="footnote" color="textSecondary">
+          New name for this album
+        </Text>
+        <TextInput
+          value={value}
+          onChangeText={setValue}
+          autoFocus
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={save}
+          style={[styles.input, { color: colors.text, backgroundColor: colors.fill }]}
+        />
+        {error ? (
+          <Text variant="footnote" color="danger">
+            {error}
+          </Text>
+        ) : null}
+        <View style={styles.barRow}>
+          <BarButton label="Cancel" onPress={() => setEditing(false)} disabled={busy} />
+          <BarButton label="Save name" strong onPress={save} disabled={busy} />
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 function BarButton({
   label,
   icon,
@@ -339,5 +410,6 @@ const styles = StyleSheet.create({
   count: { flex: 1, textAlign: 'center', fontWeight: '600' },
   barButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: Radius.pill },
   disabled: { opacity: 0.4 },
+  renameBox: { gap: Spacing.sm },
   input: { minHeight: 44, borderRadius: Radius.input, paddingHorizontal: Spacing.md, fontSize: 16 },
 });
