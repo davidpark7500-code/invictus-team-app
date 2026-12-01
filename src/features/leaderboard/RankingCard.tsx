@@ -135,13 +135,18 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
 function RankUp({ by }: { by: number }) {
   const { colors } = useTheme();
   const shown = useSharedValue(0);
+  // Gone from the layout once it has faded, so it never leaves a blank line under the name.
+  const [done, setDone] = useState(false);
   useEffect(() => {
     shown.set(withSequence(withSpring(1, { damping: 12, stiffness: 220 }), withDelay(4000, withTiming(0, { duration: 400 }))));
+    const id = setTimeout(() => setDone(true), 4700);
+    return () => clearTimeout(id);
   }, [shown]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, shown.value),
     transform: [{ scale: 0.6 + shown.value * 0.4 }],
   }));
+  if (done) return null;
   return (
     <Animated.View style={[styles.rankUp, { backgroundColor: colors.brandSoft }, style]} accessibilityLabel={`Up ${by}`}>
       <Icon name="rankUp" size={10} color={colors.brandText} weight="bold" />
@@ -184,7 +189,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { fontSize: 11, fontWeight: '800', lineHeight: 13, fontVariant: ['tabular-nums'] },
-  nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingRight: Spacing.xs },
+  nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: Spacing.xs },
   name: { flexShrink: 1, fontSize: 15, fontWeight: '600', lineHeight: 19 },
   rankUp: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
   rankUpText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },

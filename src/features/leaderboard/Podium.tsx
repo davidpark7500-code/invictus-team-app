@@ -13,6 +13,8 @@ import { initialsOf, type RankedRow } from './rank';
 
 /** Step heights for 1st, 2nd and 3rd. */
 const STEP = [92, 68, 52];
+/** Tied people share a rank, so the step, colour and number follow the rank, not the spot. */
+const tier = (rank: number) => Math.min(rank, 3) - 1;
 /** Left to right on screen: 2nd, 1st, 3rd. */
 const ORDER = [1, 0, 2];
 
@@ -28,13 +30,13 @@ export function Podium({ rows, meId }: { rows: RankedRow[]; meId: string }) {
   return (
     <View style={styles.wrap} accessibilityRole="summary" accessibilityLabel={`Top three: ${top.map((r) => r.fullName).join(', ')}`}>
       {ORDER.map((place, i) => (
-        <Place key={`${lineup}-${place}`} row={top[place]} place={place} delay={[260, 120, 400][i]} me={top[place].userId === meId} />
+        <Place key={`${lineup}-${place}`} row={top[place]} delay={[260, 120, 400][i]} me={top[place].userId === meId} />
       ))}
     </View>
   );
 }
 
-function Place({ row, place, delay, me }: { row: RankedRow; place: number; delay: number; me: boolean }) {
+function Place({ row, delay, me }: { row: RankedRow; delay: number; me: boolean }) {
   const { colors } = useTheme();
   const reduce = useReducedMotion();
   const rise = useSharedValue(reduce ? 1 : 0);
@@ -42,13 +44,14 @@ function Place({ row, place, delay, me }: { row: RankedRow; place: number; delay
     if (!reduce) rise.set(withDelay(delay, withSpring(1, { damping: 14, stiffness: 140 })));
   }, [rise, delay, reduce]);
 
-  const ring = [colors.brand, colors.rank2, colors.rank3][place];
-  const stepStyle = useAnimatedStyle(() => ({ height: STEP[place] * rise.value }));
+  const level = tier(row.rank);
+  const ring = [colors.brand, colors.rank2, colors.rank3][level];
+  const stepStyle = useAnimatedStyle(() => ({ height: STEP[level] * rise.value }));
   const personStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, rise.value * 1.4),
     transform: [{ translateY: (1 - rise.value) * 24 }, { scale: 0.85 + rise.value * 0.15 }],
   }));
-  const first = place === 0;
+  const first = row.rank === 1;
   const size = first ? 64 : 52;
 
   return (
@@ -73,7 +76,7 @@ function Place({ row, place, delay, me }: { row: RankedRow; place: number; delay
       </Animated.View>
       <Animated.View style={[styles.step, stepStyle]}>
         <LinearGradient colors={[`${ring}55`, `${ring}10`]} style={[StyleSheet.absoluteFill, styles.stepFill]} />
-        <Text style={[styles.placeNumber, { color: ring }]}>{place + 1}</Text>
+        <Text style={[styles.placeNumber, { color: ring }]}>{row.rank}</Text>
       </Animated.View>
     </View>
   );
