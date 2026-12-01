@@ -1,0 +1,142 @@
+import type { EventType, ResourceKind } from '@/data/types';
+import { supabase } from '@/lib/supabase';
+
+/**
+ * Admin editing of events and resources from inside the app. Row-level security already
+ * limits writes to admins (`events: admins write`, `resources: admins write`), so these
+ * calls fail for anyone else. Everyone sees saved changes the next time the app refreshes.
+ */
+
+export type EventRow = {
+  id?: string;
+  title: string;
+  type: EventType;
+  event_date: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  venue: string;
+  city: string;
+  is_virtual: boolean;
+  registration_url: string | null;
+  recording_url: string | null;
+  description: string;
+  published: boolean;
+};
+
+export type ResourceRow = {
+  id?: string;
+  title: string;
+  section: string;
+  kind: ResourceKind;
+  url: string | null;
+  storage_path: string | null;
+  speaker: string | null;
+  published: boolean;
+  sort_order?: number;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The app links to an item by its slug when it has one, else by its id. */
+const keyColumn = (key: string) => (UUID.test(key) ? 'id' : 'slug');
+
+export async function loadEvent(key: string): Promise<EventRow | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from('events').select('*').eq(keyColumn(key), key).maybeSingle();
+  return (data as EventRow | null) ?? null;
+}
+
+export async function loadResource(key: string): Promise<ResourceRow | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from('resources').select('*').eq(keyColumn(key), key).maybeSingle();
+  return (data as ResourceRow | null) ?? null;
+}
+
+/** Insert (no id) or update; returns an error message or null. */
+export async function saveEvent(row: EventRow): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { id, ...fields } = row;
+  const { data, error } = id
+    ? await supabase.from('events').update(fields).eq('id', id).select('id')
+    : await supabase.from('events').insert(fields).select('id');
+  if (error) return error.message;
+  if (!data?.length) return 'Only admins can change events.';
+  return null;
+}
+
+export async function saveResource(row: ResourceRow): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { id, ...fields } = row;
+  if (!id) {
+    // New resources go to the end of their section.
+    const { data: last } = await supabase
+      .from('resources')
+      .select('sort_order')
+      .eq('section', fields.section)
+      .order('sort_order', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    fields.sort_order = ((last?.sort_order as number | undefined) ?? 0) + 1;
+  }
+  const { data, error } = id
+    ? await supabase.from('resources').update(fields).eq('id', id).select('id')
+    : await supabase.from('resources').insert(fields).select('id');
+  if (error) return error.message;
+  if (!data?.length) return 'Only admins can change resources.';
+  return null;
+}
+
+export async function deleteRow(table: 'events' | 'resources', id: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { data, error } = await supabase.from(table).delete().eq('id', id).select('id');
+  if (error) return error.message;
+  if (!data?.length) return 'Only admins can delete this.';
+  return null;
+}
+
+// ---------------------------------------------------------------- dates and times
+
+/** "2026-12-04" -> "12/4/2026" for the form. */
+export function toFormDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return y && m && d ? `${m}/${d}/${y}` : '';
+}
+
+/** Accepts "12/4/2026", "12/4/26" or "2026-12-04"; returns "2026-12-04" or null. */
+export function parseFormDate(text: string): string | null {
+  const t = text.trim();
+  let y: number, m: number, d: number;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(t);
+  if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  else if (us) [m, d, y] = [Number(us[1]), Number(us[2]), Number(us[3].length === 2 ? `20${us[3]}` : us[3])];
+  else return null;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** A stored start or end time -> "7:00 PM" in this phone's time zone. */
+export function toFormTime(iso: string | null): string {
+  if (!iso) return '';
+  return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+/**
+ * "7pm", "7:30 PM" or "19:30" on the event's date, in this phone's time zone, as a stored
+ * timestamp. Empty means no time ("Time TBD"). Returns undefined when it can't be read.
+ */
+export function parseFormTime(text: string, ymd: string): string | null | undefined {
+  const t = text.trim().toLowerCase().replace(/\./g, '');
+  if (!t) return null;
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$/.exec(t);
+  if (!m) return undefined;
+  let hour = Number(m[1]);
+  const minute = Number(m[2] ?? 0);
+  const half = m[3]?.[0];
+  if (minute > 59 || hour > 23 || (half && (hour < 1 || hour > 12))) return undefined;
+  if (half === 'p' && hour < 12) hour += 12;
+  if (half === 'a' && hour === 12) hour = 0;
+  const [y, mo, d] = ymd.split('-').map(Number);
+  return new Date(y, mo - 1, d, hour, minute).toISOString();
+}

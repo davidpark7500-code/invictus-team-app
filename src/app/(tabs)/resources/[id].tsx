@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { Glass, GlassGroup } from '@/components/glass/Glass';
@@ -18,6 +18,7 @@ import { InlineVideo } from '@/features/media/InlineVideo';
 import { openDocument, shareDocument } from '@/features/media/openDocument';
 import { PdfViewer, showsPdfInline } from '@/features/media/PdfViewer';
 import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
+import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
 
@@ -26,6 +27,9 @@ export default function ResourceDetailScreen() {
   const { resources } = useContent();
   const resource = resources.find((r) => r.id === id);
   const { colors } = useTheme();
+  const router = useRouter();
+  const { role } = useAuth();
+  const isAdmin = role === 'admin';
 
   if (!resource) {
     return (
@@ -42,13 +46,24 @@ export default function ResourceDetailScreen() {
           options={{
             title: resource.title,
             headerRight: () => (
-              <Pressable
-                hitSlop={12}
-                accessibilityLabel="Share"
-                haptic={false}
-                onPress={() => shareDocument(resource.title, resource.url)}>
-                <Icon name="share" size={20} color={colors.accent} />
-              </Pressable>
+              <View style={styles.headerButtons}>
+                {isAdmin ? (
+                  <Pressable
+                    hitSlop={12}
+                    accessibilityLabel="Edit resource"
+                    haptic={false}
+                    onPress={() => router.push(`/resources/edit/${resource.id}`)}>
+                    <Icon name="edit" size={20} color={colors.accent} />
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  hitSlop={12}
+                  accessibilityLabel="Share"
+                  haptic={false}
+                  onPress={() => shareDocument(resource.title, resource.url)}>
+                  <Icon name="share" size={20} color={colors.accent} />
+                </Pressable>
+              </View>
             ),
           }}
         />
@@ -105,6 +120,9 @@ export default function ResourceDetailScreen() {
           File not connected yet.
         </Text>
       ) : null}
+      {isAdmin ? (
+        <Button label="Edit resource" icon="edit" variant="glass" onPress={() => router.push(`/resources/edit/${resource.id}`)} />
+      ) : null}
     </Screen>
   );
 }
@@ -152,6 +170,7 @@ function Control({ icon, large, onPress }: { icon: 'play' | 'pause' | 'rewind' |
 }
 
 const styles = StyleSheet.create({
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   content: { paddingTop: Spacing.lg },
   // Leaves room for the floating web tab bar.
   pdfScreen: { flex: 1, paddingBottom: Platform.OS === 'web' ? 96 : 0 },

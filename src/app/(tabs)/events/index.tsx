@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/Text';
 import { eventDay, formatEventPlace, formatEventWhen, isUpcoming } from '@/data/format';
 import { useContent } from '@/data/content';
 import type { EventType } from '@/data/types';
+import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
 
@@ -26,13 +27,18 @@ export default function EventsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { events } = useContent();
+  const { role } = useAuth();
   const upcoming = events.filter((e) => isUpcoming(e)).sort((a, b) => a.date.localeCompare(b.date));
   const past = events.filter((e) => !isUpcoming(e)).sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <Screen tabRoot>
       <TabHeader title="Events" />
-      <SectionHeader title="Upcoming" />
+      <SectionHeader
+        title="Upcoming"
+        action={role === 'admin' ? 'Add event' : undefined}
+        onAction={() => router.push('/events/edit/new')}
+      />
       {upcoming.map((e) => {
         const d = eventDay(e);
         return (

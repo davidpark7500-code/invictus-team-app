@@ -9,6 +9,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { TabHeader } from '@/components/ui/TabHeader';
 import { useContent } from '@/data/content';
 import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
+import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
 
@@ -16,6 +17,7 @@ import { Radius, Spacing } from '@/theme/tokens';
 
 export default function ResourcesScreen() {
   const { resources } = useContent();
+  const { role } = useAuth();
   const router = useRouter();
   const { colors } = useTheme();
   const [query, setQuery] = useState('');
@@ -48,7 +50,11 @@ export default function ResourcesScreen() {
       </View>
       {grouped.map(([section, list]) => (
         <View key={section} style={styles.group}>
-          <SectionHeader title={section} />
+          <SectionHeader
+            title={section}
+            action={role === 'admin' ? 'Add' : undefined}
+            onAction={() => router.push(`/resources/edit/new?section=${encodeURIComponent(section)}`)}
+          />
           {list.map((r) => (
             <ListRow
               key={r.id}

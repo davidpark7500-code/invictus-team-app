@@ -15,6 +15,7 @@ export default function EventsStack() {
       {/* The screen draws the logo header itself, like Leaderboard. */}
       <Stack.Screen name="index" options={{ title: 'Events', headerShown: false }} />
       <Stack.Screen name="[id]" options={{ title: '', headerLargeTitle: false }} />
+      <Stack.Screen name="edit/[id]" options={{ title: 'Edit event', headerLargeTitle: false }} />
     </Stack>
   );
 }

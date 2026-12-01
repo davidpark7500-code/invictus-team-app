@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -13,6 +13,7 @@ import { useContent } from '@/data/content';
 import { registrationUrlOf } from '@/data/mock';
 import { addToCalendar, type CalendarResult } from '@/features/events/addToCalendar';
 import { openDocument } from '@/features/media/openDocument';
+import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
 
@@ -23,6 +24,8 @@ export default function EventDetailScreen() {
   const { events } = useContent();
   const event = events.find((e) => e.id === id);
   const { colors } = useTheme();
+  const router = useRouter();
+  const { role } = useAuth();
   const [calendarState, setCalendarState] = useState<CalendarResult | null>(null);
 
   if (!event) {
@@ -71,6 +74,9 @@ export default function EventDetailScreen() {
           </>
         )}
       </View>
+      {role === 'admin' ? (
+        <Button label="Edit event" icon="edit" variant="glass" onPress={() => router.push(`/events/edit/${event.id}`)} />
+      ) : null}
       {event.startsAt ? (
         <Text variant="caption" color="textTertiary">
           Times shown in your device time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).

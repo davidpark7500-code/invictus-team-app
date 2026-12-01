@@ -15,6 +15,7 @@ export default function ResourcesStack() {
       {/* The screen draws the logo header itself, like Leaderboard. */}
       <Stack.Screen name="index" options={{ title: 'Resources', headerShown: false }} />
       <Stack.Screen name="[id]" options={{ title: '', headerLargeTitle: false }} />
+      <Stack.Screen name="edit/[id]" options={{ title: 'Edit resource', headerLargeTitle: false }} />
     </Stack>
   );
 }
