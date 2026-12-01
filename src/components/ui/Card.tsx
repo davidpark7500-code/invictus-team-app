@@ -7,6 +7,7 @@ import { Radius, Spacing } from '@/theme/tokens';
 
 type Props = GlassProps & {
   onPress?: () => void;
+  onLongPress?: () => void;
   padded?: boolean;
 };
 
@@ -15,7 +16,7 @@ type Props = GlassProps & {
  * hairline border, lit top rim) over the app-wide glow. Not Liquid Glass:
  * see `content` in Glass.tsx.
  */
-export function Card({ onPress, padded = true, style, children, tintColor, ...rest }: Props) {
+export function Card({ onPress, onLongPress, padded = true, style, children, tintColor, ...rest }: Props) {
   const { colors } = useTheme();
   const body = (
     <Glass
@@ -27,8 +28,12 @@ export function Card({ onPress, padded = true, style, children, tintColor, ...re
       {children}
     </Glass>
   );
-  if (!onPress) return body;
-  return <Pressable onPress={onPress}>{body}</Pressable>;
+  if (!onPress && !onLongPress) return body;
+  return (
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={400}>
+      {body}
+    </Pressable>
+  );
 }
 
 export function Row({ style, ...rest }: ViewProps) {

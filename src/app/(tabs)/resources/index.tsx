@@ -10,6 +10,7 @@ import { TabHeader } from '@/components/ui/TabHeader';
 import { useContent } from '@/data/content';
 import { CultureLinkRow } from '@/features/culture/CultureLinkRow';
 import { rowKind } from '@/features/resources/kinds';
+import { useResourceRow } from '@/features/resources/useResourceRow';
 import { ReorderLink } from '@/features/resources/ReorderLink';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -23,6 +24,7 @@ export default function ResourcesScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [query, setQuery] = useState('');
+  const rowActions = useResourceRow();
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -71,7 +73,7 @@ export default function ResourcesScreen() {
               title={r.title}
               subtitle={r.speaker}
               meta={rowKind(r).label}
-              onPress={() => router.push(`/resources/${r.id}`)}
+              {...rowActions(r)}
             />
           ))}
         </View>

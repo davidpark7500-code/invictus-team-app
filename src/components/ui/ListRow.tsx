@@ -15,12 +15,14 @@ type Props = {
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   onPress?: () => void;
+  /** A second action on a long press (admins: open a link's details to edit it). */
+  onLongPress?: () => void;
 };
 
-export function ListRow({ title, subtitle, meta, icon, iconColor, leading, trailing, onPress }: Props) {
+export function ListRow({ title, subtitle, meta, icon, iconColor, leading, trailing, onPress, onLongPress }: Props) {
   const { colors } = useTheme();
   return (
-    <Card onPress={onPress} padded={false} style={styles.row}>
+    <Card onPress={onPress} onLongPress={onLongPress} padded={false} style={styles.row}>
       {leading ??
         (icon ? (
           <View style={[styles.iconWrap, { backgroundColor: iconColor ?? colors.accentSoft }]}>

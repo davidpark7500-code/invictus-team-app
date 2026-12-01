@@ -57,6 +57,7 @@ export const icons = {
   kudosFill: { ios: 'hand.thumbsup.fill', md: 'thumb_up' },
   rankUp: { ios: 'arrow.up', md: 'arrow_upward' },
   cup: { ios: 'trophy.fill', md: 'trophy' },
+  external: { ios: 'arrow.up.right', md: 'open_in_new' },
   reorder: { ios: 'arrow.up.arrow.down', md: 'swap_vert' },
 } as const;
 

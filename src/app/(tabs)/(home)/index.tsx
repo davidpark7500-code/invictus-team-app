@@ -22,6 +22,7 @@ import { registrationUrlOf } from '@/data/mock';
 import type { TeamEvent } from '@/data/types';
 import { openDocument } from '@/features/media/openDocument';
 import { rowKind } from '@/features/resources/kinds';
+import { useResourceRow } from '@/features/resources/useResourceRow';
 import { ReorderLink } from '@/features/resources/ReorderLink';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
@@ -29,6 +30,7 @@ import { Spacing } from '@/theme/tokens';
 export default function HomeScreen() {
   const router = useRouter();
   const { events, resources, welcome } = useContent();
+  const rowActions = useResourceRow();
 
   const upcoming = events.filter((e) => isUpcoming(e)).sort((a, b) => a.date.localeCompare(b.date));
   const nextEvent = upcoming[0];
@@ -80,7 +82,7 @@ export default function HomeScreen() {
           title={r.title}
           subtitle={r.speaker}
           meta={rowKind(r).label}
-          onPress={() => router.push(`/resources/${r.id}`, { withAnchor: true })}
+          {...rowActions(r, { withAnchor: true })}
         />
       ))}
       <ReorderLink label="Change Quick Links order" />
