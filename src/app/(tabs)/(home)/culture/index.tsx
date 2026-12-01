@@ -9,19 +9,18 @@ import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Pressable } from '@/components/ui/Pressable';
 import { Screen } from '@/components/ui/Screen';
-import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Text } from '@/components/ui/Text';
-import { confirmDestructive } from '@/features/admin/form';
-import { type CultureItem, deleteItems, groupAlbums, renameAlbum, setCaptions, useCulture } from '@/features/culture/culture';
-import { CultureGrid } from '@/features/culture/CultureGrid';
+import { confirmDelete, confirmDestructive } from '@/features/admin/form';
+import { type CultureItem, deleteItem, deleteItems, groupAlbums, renameAlbum, setCaptions, useCulture } from '@/features/culture/culture';
+import { CultureFeed } from '@/features/culture/CultureFeed';
 import { CultureViewer } from '@/features/culture/CultureViewer';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
 
-/** How many tiles an album shows under "All" before "See all". */
-const PREVIEW = 6;
 const ALL = '__all__';
+/** Posts drawn at first; more are added as you scroll near the end. */
+const PAGE = 12;
 
 /** Invictus Culture: photos and videos from our events, one album per event. */
 export default function CultureScreen() {
@@ -35,16 +34,32 @@ export default function CultureScreen() {
   // Admins: several tiles ticked at once, to delete or caption together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // One video plays in the feed at a time; leaving the screen stops it.
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
 
   // Back from adding or editing: show the change.
   useFocusEffect(
     useCallback(() => {
       reload();
+      return () => setPlayingId(null);
     }, [reload]),
   );
 
   const albums = useMemo(() => groupAlbums(items ?? []), [items]);
-  const shown = filter === ALL ? albums : albums.filter((a) => a.name === filter);
+  // Newest first, every album together, or one album.
+  const feed = useMemo(() => (items ?? []).filter((i) => filter === ALL || i.album === filter), [items, filter]);
+  const showFilter = (name: string) => {
+    setFilter(name);
+    setLimit(PAGE);
+    setPlayingId(null);
+  };
+  const removeOne = async (item: CultureItem) => {
+    if (!(await confirmDelete(item.caption || (item.kind === 'video' ? 'this video' : 'this photo')))) return;
+    const err = await deleteItem(item);
+    if (err) alert(err);
+    else reload();
+  };
   const photos = (items ?? []).filter((i) => i.kind === 'photo').length;
   const videos = (items ?? []).length - photos;
 
@@ -56,6 +71,7 @@ export default function CultureScreen() {
       return next;
     });
   const startSelecting = (item?: CultureItem) => {
+    setPlayingId(null);
     setSelecting(true);
     setSelected(new Set(item ? [item.id] : []));
   };
@@ -66,7 +82,13 @@ export default function CultureScreen() {
 
   return (
     <View style={styles.root}>
-      <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+      <Screen
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        scrollEventThrottle={200}
+        onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
+          // Near the end: draw the next few posts.
+          if (limit < feed.length && layoutMeasurement.height + contentOffset.y > contentSize.height - 1500) setLimit((n) => n + PAGE);
+        }}>
         <Text variant="body" color="textSecondary">
           Moments from our events, trips and celebrations. This is who we are.
         </Text>
@@ -86,14 +108,14 @@ export default function CultureScreen() {
         ) : null}
         {isAdmin && !selecting && items?.length ? (
           <Text variant="caption" color="textTertiary" style={styles.tip}>
-            Tip: open a photo to edit its caption or delete it, or tap Select to delete or caption several at once.
+            Each post has Edit caption and Delete. Tap Select to caption or delete several at once.
           </Text>
         ) : null}
         {isAdmin && !selecting && filter !== ALL ? (
           <RenameAlbum
             name={filter}
             onRenamed={(to) => {
-              setFilter(to);
+              showFilter(to);
               reload();
             }}
           />
@@ -124,9 +146,9 @@ export default function CultureScreen() {
           <>
             {albums.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}>
-                <Chip label="All" on={filter === ALL} onPress={() => setFilter(ALL)} />
+                <Chip label="All" on={filter === ALL} onPress={() => showFilter(ALL)} />
                 {albums.map((a) => (
-                  <Chip key={a.name} label={a.name} on={filter === a.name} onPress={() => setFilter(a.name)} />
+                  <Chip key={a.name} label={a.name} on={filter === a.name} onPress={() => showFilter(a.name)} />
                 ))}
               </ScrollView>
             ) : null}
@@ -139,28 +161,22 @@ export default function CultureScreen() {
               </Text>
             ) : null}
 
-            {shown.map((album) => {
-              // While selecting, show every tile so nothing is out of reach.
-              const preview = filter === ALL && !selecting && album.items.length > PREVIEW;
-              const tiles = preview ? album.items.slice(0, PREVIEW) : album.items;
-              return (
-                <View key={album.name} style={styles.album}>
-                  <SectionHeader
-                    title={album.name}
-                    action={preview ? `See all ${album.items.length}` : undefined}
-                    onAction={() => setFilter(album.name)}
-                  />
-                  <CultureGrid
-                    items={tiles}
-                    onOpen={(index) => setOpen({ list: album.items, index })}
-                    selecting={selecting}
-                    selected={selected}
-                    onToggle={toggle}
-                    onLongPress={isAdmin && !selecting ? startSelecting : undefined}
-                  />
-                </View>
-              );
-            })}
+            <CultureFeed
+              // While selecting, every post is drawn so nothing is out of reach.
+              items={selecting ? feed : feed.slice(0, limit)}
+              playingId={playingId}
+              onPlay={(item) => setPlayingId(item?.id ?? null)}
+              onOpen={(index) => {
+                setPlayingId(null);
+                setOpen({ list: feed, index });
+              }}
+              onEdit={isAdmin ? (item) => router.push(`/culture/edit/${item.id}`) : undefined}
+              onDelete={isAdmin ? removeOne : undefined}
+              selecting={selecting}
+              selected={selected}
+              onToggle={toggle}
+              onLongPress={isAdmin && !selecting ? startSelecting : undefined}
+            />
           </>
         )}
       </Screen>
@@ -403,7 +419,6 @@ const styles = StyleSheet.create({
   chipRow: { marginHorizontal: -Spacing.lg },
   chips: { gap: Spacing.sm, paddingHorizontal: Spacing.lg },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.pill },
-  album: { gap: Spacing.sm },
   barWrap: { position: 'absolute', left: Spacing.lg, right: Spacing.lg },
   bar: { borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.md, gap: Spacing.sm, overflow: 'hidden' },
   barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
