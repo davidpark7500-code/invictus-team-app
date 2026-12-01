@@ -14,6 +14,9 @@ export default function HomeStack() {
         // No "Home" title bar: the screen draws its own top row, lined up with the other tabs.
         options={{ title: 'Home', headerShown: false }}
       />
+      <Stack.Screen name="culture/index" options={{ title: 'Invictus Culture' }} />
+      <Stack.Screen name="culture/add" options={{ title: 'Add to Culture', headerLargeTitle: false }} />
+      <Stack.Screen name="culture/edit/[id]" options={{ title: 'Edit', headerLargeTitle: false }} />
     </Stack>
   );
 }

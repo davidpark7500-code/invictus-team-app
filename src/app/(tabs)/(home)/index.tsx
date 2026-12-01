@@ -47,7 +47,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <TeamHero />
+      <TeamHero onPress={() => router.push('/culture')} />
 
       <Card>
         {welcome.map((para) => (
