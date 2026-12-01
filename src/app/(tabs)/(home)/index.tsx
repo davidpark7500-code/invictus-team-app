@@ -98,13 +98,13 @@ function EventCard({ event, label }: { event: TeamEvent; label: string }) {
       </Text>
       <View style={styles.metaRow}>
         <Icon name="clock" size={14} color={colors.textSecondary} />
-        <Text variant="subheadline" color="textSecondary">
+        <Text variant="subheadline" color="textSecondary" style={styles.metaText}>
           {formatEventWhen(event)}
         </Text>
       </View>
       <View style={styles.metaRow}>
         <Icon name={event.isVirtual ? 'video' : 'pin'} size={14} color={colors.textSecondary} />
-        <Text variant="subheadline" color="textSecondary">
+        <Text variant="subheadline" color="textSecondary" style={styles.metaText}>
           {formatEventPlace(event)}
         </Text>
       </View>
@@ -126,5 +126,7 @@ const styles = StyleSheet.create({
   inlineTitle: { flex: 1 },
   cardTitle: { marginTop: Spacing.sm, marginBottom: Spacing.xs },
   cardAction: { marginTop: Spacing.md },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.xxs },
+  metaRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs, marginTop: Spacing.xxs },
+  // Lets a long address wrap inside the card instead of running off its edge.
+  metaText: { flexShrink: 1 },
 });

@@ -53,7 +53,7 @@ export default function EventsScreen() {
               </Text>
               <View style={styles.meta}>
                 <Icon name={e.isVirtual ? 'video' : 'pin'} size={13} color={colors.textTertiary} />
-                <Text variant="caption" color="textTertiary">
+                <Text variant="caption" color="textTertiary" style={styles.metaText}>
                   {formatEventPlace(e)}
                 </Text>
               </View>
@@ -86,5 +86,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md },
   date: { width: 56, height: 64, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, gap: Spacing.xs },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  meta: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs },
+  // Lets a long address wrap inside the card instead of running off its edge.
+  metaText: { flexShrink: 1 },
 });
