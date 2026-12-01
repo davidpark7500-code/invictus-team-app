@@ -14,6 +14,7 @@ import { ContentProvider } from '@/data/content';
 import { useNotificationTaps } from '@/features/account/useNotificationTaps';
 import { usePhotoPrompt } from '@/features/account/usePhotoPrompt';
 import { AuthProvider, useAuth } from '@/lib/AuthProvider';
+import { useAppUpdates } from '@/lib/useAppUpdates';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 
 SplashScreen.preventAutoHideAsync();
@@ -38,6 +39,7 @@ function RootNavigator() {
   const signedIn = demoMode || !!session;
   useNotificationTaps(signedIn && !loading);
   usePhotoPrompt(signedIn && !loading);
+  useAppUpdates();
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
