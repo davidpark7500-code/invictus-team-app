@@ -79,6 +79,7 @@ export default function LeaderboardScreen() {
 
   const glow = useScreenGlowStyle();
   const me = rows.find((r) => r.userId === meId);
+  const canFix = period === 'week' && week === thisWeek && !!me && me.total > 0;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? rows.filter((r) => r.fullName.toLowerCase().includes(q)) : rows;
@@ -148,8 +149,17 @@ export default function LeaderboardScreen() {
             </Text>
           ) : null}
 
-          {live && period === 'week' && week === thisWeek && me && me.total > 0 ? (
-            <Pressable onPress={() => setFixing(true)} accessibilityRole="button" style={styles.fixLink} hitSlop={6}>
+          {/* Always takes its room (hidden when it doesn't apply), so switching This week / All time
+              or the week doesn't make everything below jump. */}
+          {live ? (
+            <Pressable
+              onPress={() => setFixing(true)}
+              disabled={!canFix}
+              accessibilityRole="button"
+              accessibilityElementsHidden={!canFix}
+              importantForAccessibility={canFix ? 'auto' : 'no-hide-descendants'}
+              style={[styles.fixLink, !canFix && styles.invisible]}
+              hitSlop={6}>
               <Icon name="tune" size={15} color={colors.textSecondary} />
               <Text variant="footnote" color="textSecondary" style={{ fontWeight: '600' }}>
                 Tapped too many? Fix this week’s count
@@ -397,6 +407,7 @@ const styles = StyleSheet.create({
   feed: { borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.md },
   feedTitle: { marginBottom: 2 },
   center: { textAlign: 'center' },
+  invisible: { opacity: 0 },
   fixLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: -Spacing.xs },
   search: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderRadius: Radius.input, paddingHorizontal: Spacing.md, height: 42 },
   searchInput: { flex: 1, fontSize: 16, height: '100%' },
