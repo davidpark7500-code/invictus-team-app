@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass, GlassGroup } from '@/components/glass/Glass';
@@ -23,6 +24,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { MaxContentWidth, Radius, Spacing } from '@/theme/tokens';
 
 type Period = 'week' | 'all';
+/** What the lower half of Pulse shows. */
+type View_ = 'ranking' | 'live';
 
 export default function LeaderboardScreen() {
   const { colors } = useTheme();
@@ -30,6 +33,7 @@ export default function LeaderboardScreen() {
   const tabTop = useTabRootScroll();
   const thisWeek = currentWeek();
   const [period, setPeriod] = useState<Period>('week');
+  const [view, setView] = useState<View_>('ranking');
   const [week, setWeek] = useState(thisWeek);
   const { session, demoMode } = useAuth();
   const live = !demoMode && !!session;
@@ -90,6 +94,14 @@ export default function LeaderboardScreen() {
         kudosBy: DEMO_KUDOS[f.id] ?? [],
       }));
   const fresh = useFreshIds(feed);
+  // New sales that came in while you were looking at the ranking: a count on the Live activity tab.
+  // `before` is what had already been seen before this visit: those don't slide in again.
+  const [seen, setSeen] = useState({ now: new Set<string>(), before: new Set<string>() });
+  const unseen = view === 'live' ? 0 : [...fresh].filter((id) => !seen.now.has(id)).length;
+  const showView = (v: View_) => {
+    setView(v);
+    if (v === 'live') setSeen((s) => ({ before: s.now, now: new Set(fresh) }));
+  };
   const boardKey = `${period}-${week}`;
   const moment = useCelebrationMoments(me, boardKey, counting && period === 'week');
 
@@ -145,86 +157,92 @@ export default function LeaderboardScreen() {
             </Pressable>
           ) : null}
 
-          <GlassGroup spacing={4} style={[styles.segment, { backgroundColor: colors.fill }]}>
-            {(['week', 'all'] as Period[]).map((p) => {
-              const on = period === p;
-              return (
-                <Pressable key={p} style={styles.segmentItem} onPress={() => setPeriod(p)} accessibilityState={{ selected: on }}>
-                  <View style={[styles.segmentInner, on && { backgroundColor: colors.backgroundElevated }]}>
-                    <Text variant="subheadline" style={{ fontWeight: '600' }} color={on ? 'text' : 'textSecondary'}>
-                      {p === 'week' ? 'This week' : 'All time'}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </GlassGroup>
+          <ViewSwitch view={view} onChange={showView} unseen={unseen} />
 
-          {period === 'week' ? (
-            <View style={styles.weekNav}>
-              <WeekArrow dir="prev" disabled={week <= LAUNCH_WEEK} onPress={() => setWeek(shiftWeek(week, -1))} />
-              <View style={styles.weekLabel}>
-                <Text variant="headline">{formatWeekRange(week)}</Text>
-                <Text variant="caption" color="textSecondary">
-                  {week === thisWeek ? `This week · closes ${formatWeekEnd(week)}` : `Closed ${formatWeekEnd(week)}`}
-                </Text>
-              </View>
-              <WeekArrow dir="next" disabled={week >= thisWeek} onPress={() => setWeek(shiftWeek(week, 1))} />
-            </View>
-          ) : null}
-
-          <Text variant="caption" color="textSecondary" style={styles.center}>
-            <Text variant="caption" style={{ fontWeight: '700', color: colors.brandText }}>1 point</Text> per membership ·{' '}
-            <Text variant="caption" style={{ fontWeight: '700', color: colors.blueText }}>2 points</Text> per $150+ order
-          </Text>
-
-          {rows.length > 12 ? (
-            <View style={[styles.search, { backgroundColor: colors.fill }]}>
-              <Icon name="search" size={16} color={colors.textTertiary} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Find a name"
-                placeholderTextColor={colors.textTertiary}
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-                returnKeyType="search"
-                style={[styles.searchInput, { color: colors.text }]}
-              />
-            </View>
-          ) : null}
-
-          {live && board.rows === null && !board.error ? (
-            <BoardSkeleton />
-          ) : (
+          {view === 'ranking' ? (
             <>
-              {query ? null : <Podium rows={rows} meId={meId} />}
-              <RankingCard rows={shown} meId={meId} title="Ranking" boardKey={boardKey} />
-            </>
-          )}
+            <GlassGroup spacing={4} style={[styles.segment, { backgroundColor: colors.fill }]}>
+              {(['week', 'all'] as Period[]).map((p) => {
+                const on = period === p;
+                return (
+                  <Pressable key={p} style={styles.segmentItem} onPress={() => setPeriod(p)} accessibilityState={{ selected: on }}>
+                    <View style={[styles.segmentInner, on && { backgroundColor: colors.backgroundElevated }]}>
+                      <Text variant="subheadline" style={{ fontWeight: '600' }} color={on ? 'text' : 'textSecondary'}>
+                        {p === 'week' ? 'This week' : 'All time'}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </GlassGroup>
 
-          <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.feed, { borderColor: colors.border }]}>
-            <Text variant="headline" style={styles.feedTitle}>
-              Live activity
-            </Text>
-            {feed.length === 0 ? (
-              <Text variant="subheadline" color="textSecondary">
-                No sales yet. The first one shows up here.
-              </Text>
+            {period === 'week' ? (
+              <View style={styles.weekNav}>
+                <WeekArrow dir="prev" disabled={week <= LAUNCH_WEEK} onPress={() => setWeek(shiftWeek(week, -1))} />
+                <View style={styles.weekLabel}>
+                  <Text variant="headline">{formatWeekRange(week)}</Text>
+                  <Text variant="caption" color="textSecondary">
+                    {week === thisWeek ? `This week · closes ${formatWeekEnd(week)}` : `Closed ${formatWeekEnd(week)}`}
+                  </Text>
+                </View>
+                <WeekArrow dir="next" disabled={week >= thisWeek} onPress={() => setWeek(shiftWeek(week, 1))} />
+              </View>
             ) : null}
-            {feed.map((f) => (
-              <FeedRow
-                key={f.id}
-                item={f}
-                meId={meId}
-                fresh={fresh.has(f.id)}
-                when={timeAgo(f.createdAt, now)}
-                canUndo={live && f.userId === meId && now - new Date(f.createdAt).getTime() < UNDO_WINDOW_MS}
-                onUndo={() => undo(f.id)}
-                onKudos={(on) => (live ? setKudos(f.id, on) : Promise.resolve(null))}
-              />
-            ))}
-          </Glass>
+
+            <Text variant="caption" color="textSecondary" style={styles.center}>
+              <Text variant="caption" style={{ fontWeight: '700', color: colors.brandText }}>1 point</Text> per membership ·{' '}
+              <Text variant="caption" style={{ fontWeight: '700', color: colors.blueText }}>2 points</Text> per $150+ order
+            </Text>
+
+            {rows.length > 12 ? (
+              <View style={[styles.search, { backgroundColor: colors.fill }]}>
+                <Icon name="search" size={16} color={colors.textTertiary} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Find a name"
+                  placeholderTextColor={colors.textTertiary}
+                  autoCorrect={false}
+                  clearButtonMode="while-editing"
+                  returnKeyType="search"
+                  style={[styles.searchInput, { color: colors.text }]}
+                />
+              </View>
+            ) : null}
+
+            {live && board.rows === null && !board.error ? (
+              <BoardSkeleton />
+            ) : (
+              <>
+                {query ? null : <Podium rows={rows} meId={meId} />}
+                <RankingCard rows={shown} meId={meId} title="Ranking" boardKey={boardKey} />
+              </>
+            )}
+            </>
+          ) : (
+            <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.feed, { borderColor: colors.border }]}>
+              <Text variant="footnote" color="textSecondary" style={styles.feedTitle}>
+                Every sale as it happens. Tap the thumbs-up to give a teammate kudos.
+              </Text>
+              {feed.length === 0 ? (
+                <Text variant="subheadline" color="textSecondary">
+                  No sales yet. The first one shows up here.
+                </Text>
+              ) : null}
+              {feed.map((f) => (
+                <FeedRow
+                  key={f.id}
+                  item={f}
+                  meId={meId}
+                  fresh={fresh.has(f.id) && !seen.before.has(f.id)}
+                  when={timeAgo(f.createdAt, now)}
+                  canUndo={live && f.userId === meId && now - new Date(f.createdAt).getTime() < UNDO_WINDOW_MS}
+                  onUndo={() => undo(f.id)}
+                  onKudos={(on) => (live ? setKudos(f.id, on) : Promise.resolve(null))}
+                />
+              ))}
+            </Glass>
+          )}
 
           {!live ? (
             <Text variant="caption" color="textTertiary" style={styles.center}>
@@ -239,6 +257,60 @@ export default function LeaderboardScreen() {
         onClose={() => setFixing(false)}
         current={{ memberships: me?.memberships ?? 0, orders: me?.orders ?? 0 }}
       />
+    </View>
+  );
+}
+
+/** Ranking or Live activity: two big tabs, so the feed isn't hidden under a long board. */
+function ViewSwitch({ view, onChange, unseen }: { view: View_; onChange: (v: View_) => void; unseen: number }) {
+  const { colors } = useTheme();
+  const tabs: { key: View_; label: string }[] = [
+    { key: 'ranking', label: 'Ranking' },
+    { key: 'live', label: 'Live activity' },
+  ];
+  return (
+    <View style={[styles.segment, { backgroundColor: colors.fill }]} accessibilityRole="tablist">
+      {tabs.map((t) => {
+        const on = view === t.key;
+        return (
+          <Pressable
+            key={t.key}
+            style={styles.segmentItem}
+            onPress={() => onChange(t.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={t.key === 'live' && unseen ? `${t.label}, ${unseen} new` : t.label}>
+            <View style={[styles.segmentInner, styles.tabInner, on && { backgroundColor: colors.brandSoft }]}>
+              {t.key === 'live' ? <LiveDot /> : <Icon name="cup" size={14} color={on ? colors.brandText : colors.textSecondary} />}
+              <Text variant="subheadline" style={{ fontWeight: '700', color: on ? colors.brandText : colors.textSecondary }}>
+                {t.label}
+              </Text>
+              {t.key === 'live' && unseen > 0 ? (
+                <View style={[styles.badge, { backgroundColor: colors.brand }]}>
+                  <Text style={[styles.badgeText, { color: colors.onBrand }]}>{unseen > 9 ? '9+' : unseen}</Text>
+                </View>
+              ) : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A small "on air" dot that breathes, so Live activity reads as live. Still with Reduce Motion. */
+function LiveDot() {
+  const { colors } = useTheme();
+  const reduce = useReducedMotion();
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    if (!reduce) pulse.set(withRepeat(withTiming(1, { duration: 1200, easing: Easing.out(Easing.quad) }), -1, false));
+  }, [pulse, reduce]);
+  const ring = useAnimatedStyle(() => ({ opacity: 0.6 * (1 - pulse.value), transform: [{ scale: 1 + pulse.value * 1.6 }] }));
+  return (
+    <View style={styles.liveDot}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.liveRing, { backgroundColor: colors.success }, ring]} />
+      <View style={[StyleSheet.absoluteFill, styles.liveRing, { backgroundColor: colors.success }]} />
     </View>
   );
 }
@@ -309,6 +381,11 @@ const styles = StyleSheet.create({
   segment: { flexDirection: 'row', padding: 4, borderRadius: 999, gap: 4 },
   segmentItem: { flex: 1 },
   segmentInner: { alignItems: 'center', paddingVertical: 9, borderRadius: 999 },
+  tabInner: { flexDirection: 'row', justifyContent: 'center', gap: 7, paddingVertical: 11 },
+  badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  liveDot: { width: 8, height: 8 },
+  liveRing: { borderRadius: 4 },
   weekNav: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   weekLabel: { flex: 1, alignItems: 'center', gap: 2 },
   disabled: { opacity: 0.35 },
