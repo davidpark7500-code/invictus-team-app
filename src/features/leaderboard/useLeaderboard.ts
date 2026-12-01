@@ -9,7 +9,15 @@ import { type BoardRow, type SaleKind } from './rank';
 /** Ported from Pulse Board. A member can undo their own tap for this long. */
 export const UNDO_WINDOW_MS = 15 * 60 * 1000;
 
-export type FeedItem = { id: string; userId: string; kind: SaleKind; fullName: string; createdAt: string };
+export type FeedItem = {
+  id: string;
+  userId: string;
+  kind: SaleKind;
+  fullName: string;
+  createdAt: string;
+  /** Who gave this sale kudos. */
+  kudosBy: string[];
+};
 
 type RpcRow = {
   user_id: string;
@@ -60,7 +68,7 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
       allTime ? supabase.rpc('leaderboard_all_time') : supabase.rpc('leaderboard', { p_week: week }),
       supabase
         .from('sales')
-        .select('id, user_id, kind, created_at, profiles(full_name)')
+        .select('id, user_id, kind, created_at, profiles(full_name), sale_kudos(user_id)')
         .order('created_at', { ascending: false })
         .limit(15),
     ]);
@@ -74,12 +82,14 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
     setFeed(
       (recent.data ?? []).map((s) => {
         const profile = s.profiles as unknown as { full_name: string } | null;
+        const kudos = (s.sale_kudos as unknown as { user_id: string }[] | null) ?? [];
         return {
           id: s.id as string,
           userId: s.user_id as string,
           kind: s.kind as SaleKind,
           fullName: profile?.full_name ?? 'Someone',
           createdAt: s.created_at as string,
+          kudosBy: kudos.map((k) => k.user_id),
         };
       }),
     );
@@ -109,6 +119,7 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
     const channel = client
       .channel('leaderboard-sales')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_kudos' }, reload)
       .subscribe();
     return () => {
       clearTimeout(timer);
@@ -124,6 +135,17 @@ export async function logSale(kind: SaleKind): Promise<string | null> {
   if (!supabase) return 'Not connected.';
   const { error } = await supabase.from('sales').insert({ kind, sale_date: localDate() });
   return error ? friendly(error.message) : null;
+}
+
+/** Gives (or takes back) your kudos on a teammate's sale. Returns an error message, or null. */
+export async function setKudos(saleId: string, on: boolean): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = on
+    ? await supabase.from('sale_kudos').insert({ sale_id: saleId })
+    : await supabase.from('sale_kudos').delete().eq('sale_id', saleId).eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '');
+  // Tapping twice quickly can try to add it again: that's fine.
+  if (error && !/duplicate key/i.test(error.message)) return friendly(error.message);
+  return null;
 }
 
 /** Removes one sale (your own within 15 minutes; admins any). Returns an error message, or null. */

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -22,6 +23,7 @@ import { toDirectMediaUrl } from '@/features/media/dropbox';
 import { Spacing } from '@/theme/tokens';
 
 import { type CultureItem, deleteItem } from './culture';
+import type { Rect } from './CultureFeed';
 
 type Props = {
   list: CultureItem[];
@@ -31,24 +33,60 @@ type Props = {
   /** Admins only. */
   onEdit?: (item: CultureItem) => void;
   onDeleted: () => void;
+  /** Where the tapped photo sits in the feed: it zooms up from there. */
+  from?: Rect;
 };
 
 /** Full screen, on black: swipe through an album; videos play in place. Pinch to zoom photos on iPhone. */
 export function CultureViewer({ visible, onClose, ...rest }: Props) {
+  // Zooming up from the feed needs the feed to show behind it for a moment.
+  const zoom = !!rest.from;
   return (
-    <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible={visible}
+      animationType={zoom ? 'none' : 'fade'}
+      transparent={zoom}
+      presentationStyle={zoom ? 'overFullScreen' : 'fullScreen'}
+      onRequestClose={onClose}
+      statusBarTranslucent>
       {/* Mounted fresh each time it opens, so it starts on the tapped photo. */}
       {visible && rest.list.length ? <Body onClose={onClose} {...rest} /> : <View style={styles.screen} />}
     </Modal>
   );
 }
 
-function Body({ list, startIndex, onClose, onEdit, onDeleted }: Omit<Props, 'visible'>) {
+function Body({ list, startIndex, onClose, onEdit, onDeleted, from }: Omit<Props, 'visible'>) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(startIndex);
   const [chrome, setChrome] = useState(true);
   const ref = useRef<FlatList<CultureItem>>(null);
+
+  // The tapped photo flies from its spot in the feed to full screen, then the swipeable viewer takes over.
+  const reduce = useReducedMotion();
+  const first = list[startIndex];
+  const zoom = !!from && !reduce && first?.kind === 'photo';
+  const t = useSharedValue(zoom ? 0 : 1);
+  const [landed, setLanded] = useState(!zoom);
+  useEffect(() => {
+    if (!zoom) return;
+    t.set(withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic) }));
+    const id = setTimeout(() => setLanded(true), 350);
+    return () => clearTimeout(id);
+  }, [zoom, t]);
+  const aspect = first?.width && first?.height ? first.width / first.height : from ? from.width / from.height : 1;
+  const fitW = width / height < aspect ? width : height * aspect;
+  const fitH = fitW / aspect;
+  const target = { x: (width - fitW) / 2, y: (height - fitH) / 2, width: fitW, height: fitH };
+  const start = from ?? target;
+  const flight = useAnimatedStyle(() => ({
+    left: start.x + (target.x - start.x) * t.value,
+    top: start.y + (target.y - start.y) * t.value,
+    width: start.width + (target.width - start.width) * t.value,
+    height: start.height + (target.height - start.height) * t.value,
+    borderRadius: 16 * (1 - t.value),
+  }));
+  const backdrop = useAnimatedStyle(() => ({ opacity: t.value }));
 
   const item = list[index];
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -68,8 +106,10 @@ function Body({ list, startIndex, onClose, onEdit, onDeleted }: Omit<Props, 'vis
   };
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, zoom && styles.clear]}>
+      {zoom ? <Animated.View style={[StyleSheet.absoluteFill, styles.black, backdrop]} /> : null}
       <FlatList
+        style={landed ? undefined : styles.hidden}
         ref={ref}
         data={list}
         keyExtractor={(i) => i.id}
@@ -98,7 +138,13 @@ function Body({ list, startIndex, onClose, onEdit, onDeleted }: Omit<Props, 'vis
         )}
       />
 
-      {chrome ? (
+      {zoom && !landed && first ? (
+        <Animated.View style={[styles.flight, flight]} pointerEvents="none">
+          <Image source={{ uri: first.url }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        </Animated.View>
+      ) : null}
+
+      {chrome && landed ? (
         <>
           <View style={[styles.top, { paddingTop: insets.top + Spacing.sm }]}>
             <Round icon="close" label="Close" onPress={onClose} />
@@ -231,6 +277,10 @@ function formatDay(ymd: string) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000' },
+  clear: { backgroundColor: 'transparent' },
+  black: { backgroundColor: '#000' },
+  hidden: { opacity: 0 },
+  flight: { position: 'absolute', overflow: 'hidden' },
   top: {
     position: 'absolute',
     top: 0,

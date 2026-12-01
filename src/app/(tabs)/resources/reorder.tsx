@@ -182,7 +182,7 @@ function StatusLine({ status }: { status: Status }) {
   }
   return (
     <View style={styles.status}>
-      {status.kind === 'saving' ? <ActivityIndicator size="small" /> : <Icon name="check" size={14} color={colors.brandText} weight="bold" />}
+      {status.kind === 'saving' ? <ActivityIndicator size="small" /> : <Icon name="check" size={14} color={colors.brandText} weight="bold" animationSpec={{ effect: { type: 'bounce' } }} />}
       <Text variant="footnote" color={status.kind === 'saving' ? 'textSecondary' : 'brandText'}>
         {status.kind === 'saving' ? 'Saving…' : 'Saved'}
       </Text>

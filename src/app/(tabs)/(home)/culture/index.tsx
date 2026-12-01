@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass } from '@/components/glass/Glass';
@@ -11,8 +11,9 @@ import { Pressable } from '@/components/ui/Pressable';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { confirmDelete, confirmDestructive } from '@/features/admin/form';
-import { type CultureItem, deleteItem, deleteItems, groupAlbums, renameAlbum, setCaptions, useCulture } from '@/features/culture/culture';
-import { CultureFeed } from '@/features/culture/CultureFeed';
+import { type CultureItem, deleteItem, deleteItems, groupAlbums, renameAlbum, setCaptions, setHeart, useCulture } from '@/features/culture/culture';
+import { CultureFeed, type Rect } from '@/features/culture/CultureFeed';
+import { Shimmer } from '@/components/motion/Shimmer';
 import { CultureViewer } from '@/features/culture/CultureViewer';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -30,7 +31,9 @@ export default function CultureScreen() {
   const isAdmin = role === 'admin';
   const { items, error, refreshing, refresh, reload } = useCulture();
   const [filter, setFilter] = useState(ALL);
-  const [open, setOpen] = useState<{ list: CultureItem[]; index: number } | null>(null);
+  const [open, setOpen] = useState<{ list: CultureItem[]; index: number; from?: Rect } | null>(null);
+  const { session } = useAuth();
+  const meId = session?.user.id ?? 'me';
   // Admins: several tiles ticked at once, to delete or caption together.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -127,7 +130,7 @@ export default function CultureScreen() {
         ) : null}
 
         {items === null ? (
-          <ActivityIndicator style={styles.loading} />
+          <FeedSkeleton />
         ) : items.length === 0 ? (
           <Card>
             <View style={styles.empty}>
@@ -166,10 +169,12 @@ export default function CultureScreen() {
               items={selecting ? feed : feed.slice(0, limit)}
               playingId={playingId}
               onPlay={(item) => setPlayingId(item?.id ?? null)}
-              onOpen={(index) => {
+              onOpen={(index, from) => {
                 setPlayingId(null);
-                setOpen({ list: feed, index });
+                setOpen({ list: feed, index, from });
               }}
+              meId={meId}
+              onHeart={(item, on) => setHeart(item.id, on)}
               onEdit={isAdmin ? (item) => router.push(`/culture/edit/${item.id}`) : undefined}
               onDelete={isAdmin ? removeOne : undefined}
               selecting={selecting}
@@ -195,6 +200,7 @@ export default function CultureScreen() {
       <CultureViewer
         list={open?.list ?? []}
         startIndex={open?.index ?? 0}
+        from={open?.from}
         visible={open !== null}
         onClose={() => setOpen(null)}
         onEdit={
@@ -399,6 +405,21 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** "3 photos", "1 video", "2 photos and 1 video". */
+/** Two posts' worth of placeholders while the feed loads. */
+function FeedSkeleton() {
+  return (
+    <View style={styles.skeleton}>
+      {[0, 1].map((i) => (
+        <View key={i} style={styles.skeletonPost}>
+          <Shimmer width={140} height={14} />
+          <Shimmer height={240} radius={Radius.lg} />
+          <Shimmer width="70%" height={14} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function describe(list: CultureItem[]) {
   const p = list.filter((i) => i.kind === 'photo').length;
   const v = list.length - p;
@@ -407,8 +428,9 @@ function describe(list: CultureItem[]) {
 }
 
 const styles = StyleSheet.create({
+  skeleton: { gap: Spacing.xxl },
+  skeletonPost: { gap: Spacing.sm },
   root: { flex: 1 },
-  loading: { marginTop: Spacing.xl },
   adminRow: { flexDirection: 'row', gap: Spacing.sm },
   grow: { flex: 1 },
   tip: { paddingHorizontal: Spacing.xs, marginTop: -Spacing.sm },

@@ -26,6 +26,8 @@ export type CultureItem = {
   taken_on: string | null;
   published: boolean;
   created_at: string;
+  /** Who gave it a heart. */
+  hearts?: string[];
 };
 
 export type Album = { name: string; items: CultureItem[] };
@@ -66,14 +68,15 @@ export function useCulture() {
 
   const load = useCallback(async () => {
     if (!supabase) return;
-    const { data, error: err } = await supabase.from('culture_items').select('*');
+    const { data, error: err } = await supabase.from('culture_items').select('*, culture_reactions(user_id)');
     if (err) {
       setError('Couldn’t load the latest photos. Pull down to try again.');
       setItems((prev) => prev ?? []);
       return;
     }
     setError(null);
-    const sorted = sortItems((data ?? []) as CultureItem[]);
+    const rows = (data ?? []) as (CultureItem & { culture_reactions?: { user_id: string }[] })[];
+    const sorted = sortItems(rows.map(({ culture_reactions, ...item }) => ({ ...item, hearts: (culture_reactions ?? []).map((r) => r.user_id) })));
     setItems(sorted);
     AsyncStorage.setItem(CACHE_KEY, JSON.stringify(sorted)).catch(() => {});
   }, []);
@@ -94,6 +97,18 @@ export function useCulture() {
   }, [load]);
 
   return { items, error, refreshing, refresh, reload: load };
+}
+
+/** Gives (or takes back) your heart on a post. Returns an error message, or null. */
+export async function setHeart(itemId: string, on: boolean): Promise<string | null> {
+  if (!supabase) return null;
+  const userId = (await supabase.auth.getUser()).data.user?.id;
+  if (!userId) return 'Sign in again to react.';
+  const { error } = on
+    ? await supabase.from('culture_reactions').insert({ item_id: itemId })
+    : await supabase.from('culture_reactions').delete().eq('item_id', itemId).eq('user_id', userId);
+  if (error && !/duplicate key/i.test(error.message)) return error.message;
+  return null;
 }
 
 // ------------------------------------------------------------------ admin: adding

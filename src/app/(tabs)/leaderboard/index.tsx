@@ -10,10 +10,14 @@ import { currentWeek, formatWeekEnd, formatWeekRange, LAUNCH_WEEK, shiftWeek } f
 import { FixCountSheet } from '@/features/leaderboard/FixCountSheet';
 import { allTimeRows, ME_ID, placeholderFeed, weekRows } from '@/features/leaderboard/placeholder';
 import { useScreenGlowStyle } from '@/features/leaderboard/GlowBackground';
+import { Celebration, useCelebrationMoments } from '@/features/leaderboard/Celebration';
+import { FeedRow } from '@/features/leaderboard/FeedRow';
+import { Podium } from '@/features/leaderboard/Podium';
 import { RankingCard } from '@/features/leaderboard/RankingCard';
+import { Shimmer } from '@/components/motion/Shimmer';
 import { pointsOf, rankRows, type SaleKind } from '@/features/leaderboard/rank';
 import { SaleButton } from '@/features/leaderboard/SaleButton';
-import { logSale, timeAgo, UNDO_WINDOW_MS, undoSale, useLeaderboard, type FeedItem } from '@/features/leaderboard/useLeaderboard';
+import { logSale, setKudos, timeAgo, UNDO_WINDOW_MS, undoSale, useLeaderboard, type FeedItem } from '@/features/leaderboard/useLeaderboard';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MaxContentWidth, Radius, Spacing } from '@/theme/tokens';
@@ -83,7 +87,11 @@ export default function LeaderboardScreen() {
         kind: f.kind,
         fullName: f.fullName,
         createdAt: new Date(now - f.minutesAgo * 60000).toISOString(),
+        kudosBy: DEMO_KUDOS[f.id] ?? [],
       }));
+  const fresh = useFreshIds(feed);
+  const boardKey = `${period}-${week}`;
+  const moment = useCelebrationMoments(me, boardKey, counting && period === 'week');
 
   async function tap(kind: SaleKind) {
     setNotice(null);
@@ -187,11 +195,12 @@ export default function LeaderboardScreen() {
           ) : null}
 
           {live && board.rows === null && !board.error ? (
-            <Text variant="subheadline" color="textSecondary" style={styles.center}>
-              Loading the board…
-            </Text>
+            <BoardSkeleton />
           ) : (
-            <RankingCard rows={shown} meId={meId} title="Ranking" />
+            <>
+              {query ? null : <Podium rows={rows} meId={meId} />}
+              <RankingCard rows={shown} meId={meId} title="Ranking" boardKey={boardKey} />
+            </>
           )}
 
           <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.feed, { borderColor: colors.border }]}>
@@ -203,30 +212,18 @@ export default function LeaderboardScreen() {
                 No sales yet. The first one shows up here.
               </Text>
             ) : null}
-            {feed.map((f) => {
-              const canUndo = live && f.userId === meId && now - new Date(f.createdAt).getTime() < UNDO_WINDOW_MS;
-              return (
-                <View key={f.id} style={styles.feedRow}>
-                  <View style={[styles.dot, { backgroundColor: f.kind === 'membership' ? colors.brand : colors.blue }]} />
-                  <Text variant="subheadline" style={styles.feedText}>
-                    <Text style={{ fontWeight: '600' }}>{f.userId === meId ? 'You' : f.fullName}</Text>
-                    {f.kind === 'membership' ? ' added a membership' : ' added a $150+ order'}
-                  </Text>
-                  {canUndo ? (
-                    <Pressable onPress={() => undo(f.id)} accessibilityRole="button" accessibilityLabel="Undo this sale" hitSlop={8} style={styles.undo}>
-                      <Icon name="undo" size={13} color={colors.textSecondary} />
-                      <Text variant="caption" color="textSecondary" style={{ fontWeight: '600' }}>
-                        Undo
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <Text variant="caption" color="textTertiary">
-                      {timeAgo(f.createdAt, now)}
-                    </Text>
-                  )}
-                </View>
-              );
-            })}
+            {feed.map((f) => (
+              <FeedRow
+                key={f.id}
+                item={f}
+                meId={meId}
+                fresh={fresh.has(f.id)}
+                when={timeAgo(f.createdAt, now)}
+                canUndo={live && f.userId === meId && now - new Date(f.createdAt).getTime() < UNDO_WINDOW_MS}
+                onUndo={() => undo(f.id)}
+                onKudos={(on) => (live ? setKudos(f.id, on) : Promise.resolve(null))}
+              />
+            ))}
           </Glass>
 
           {!live ? (
@@ -236,12 +233,52 @@ export default function LeaderboardScreen() {
           ) : null}
         </View>
       </ScrollView>
+      <Celebration moment={moment} week={week} />
       <FixCountSheet
         open={fixing}
         onClose={() => setFixing(false)}
         current={{ memberships: me?.memberships ?? 0, orders: me?.orders ?? 0 }}
       />
     </View>
+  );
+}
+
+/** Sample kudos for the demo board. */
+const DEMO_KUDOS: Record<string, string[]> = { f1: ['a', 'b', 'c'], f3: ['a'] };
+
+/**
+ * Sales that arrived while the screen was open (not the ones already there when it loaded),
+ * worked out by comparing with the previous feed while rendering.
+ */
+function useFreshIds(feed: FeedItem[]) {
+  const ids = feed.map((f) => f.id).join(',');
+  const [prev, setPrev] = useState({ ids, fresh: new Set<string>() });
+  if (prev.ids !== ids) {
+    const before = new Set(prev.ids ? prev.ids.split(',') : []);
+    // The first list to arrive is what was already there: nothing is fresh.
+    const fresh = prev.ids ? new Set(feed.map((f) => f.id).filter((id) => !before.has(id))) : new Set<string>();
+    setPrev({ ids, fresh });
+  }
+  return prev.ids === ids ? prev.fresh : new Set<string>();
+}
+
+/** Placeholder rows in the board's shape while it loads. */
+function BoardSkeleton() {
+  const { colors } = useTheme();
+  return (
+    <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.skeleton, { borderColor: colors.border }]}>
+      <Shimmer width={90} height={16} />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <View key={i} style={styles.skeletonRow}>
+          <Shimmer width={40} height={40} radius={20} />
+          <View style={styles.skeletonName}>
+            <Shimmer width={`${70 - i * 8}%`} height={14} />
+          </View>
+          <Shimmer width={28} height={14} />
+          <Shimmer width={28} height={14} />
+        </View>
+      ))}
+    </Glass>
   );
 }
 
@@ -277,12 +314,11 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.35 },
   feed: { borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.md },
   feedTitle: { marginBottom: 2 },
-  feedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  feedText: { flex: 1 },
   center: { textAlign: 'center' },
   fixLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: -Spacing.xs },
   search: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderRadius: Radius.input, paddingHorizontal: Spacing.md, height: 42 },
   searchInput: { flex: 1, fontSize: 16, height: '100%' },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  skeleton: { borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.lg },
+  skeletonRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  skeletonName: { flex: 1 },
 });

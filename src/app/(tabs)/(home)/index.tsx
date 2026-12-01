@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { type NativeScrollEvent, type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 
+import { Countdown } from '@/components/motion/Countdown';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -34,8 +36,13 @@ export default function HomeScreen() {
   // Every resource an admin puts in the Quick Links section shows here too, in the same order.
   const quickLinks = resources.filter((r) => r.section === 'Quick Links');
 
+  // How far Home has scrolled (from where it rests), for the team photo's parallax.
+  const scrollY = useSharedValue(0);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
+    scrollY.set(e.nativeEvent.contentOffset.y + (e.nativeEvent.contentInset?.top ?? 0));
+
   return (
-    <Screen tabRoot>
+    <Screen tabRoot onScroll={onScroll} scrollEventThrottle={16}>
       <View style={styles.top}>
         <View style={styles.brand}>
           <BrandLogo width={150} />
@@ -49,7 +56,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <TeamHero onPress={() => router.push('/culture')} />
+      <TeamHero onPress={() => router.push('/culture')} scrollY={scrollY} />
 
       <Card>
         {welcome.map((para) => (
@@ -109,6 +116,11 @@ function EventCard({ event, label }: { event: TeamEvent; label: string }) {
           {formatEventPlace(event)}
         </Text>
       </View>
+      {showCountdown(event) ? (
+        <View style={styles.countdown}>
+          <Countdown until={event.startsAt!} />
+        </View>
+      ) : null}
       {guestUrl ? (
         <View style={styles.cardAction}>
           <Button label="Register a guest" icon="link" onPress={() => openDocument(guestUrl)} />
@@ -118,7 +130,15 @@ function EventCard({ event, label }: { event: TeamEvent; label: string }) {
   );
 }
 
+/** A live countdown when the event has a start time in the next two weeks. */
+function showCountdown(event: TeamEvent) {
+  if (!event.startsAt) return false;
+  const ms = new Date(event.startsAt).getTime() - Date.now();
+  return ms > 0 && ms < 14 * 24 * 60 * 60 * 1000;
+}
+
 const styles = StyleSheet.create({
+  countdown: { marginTop: Spacing.md },
   welcome: { lineHeight: 23, marginBottom: 12 },
   top: {},
   topBar: { position: 'absolute', top: 0, right: 0, height: TAB_HEADER_HEIGHT, justifyContent: 'center' },

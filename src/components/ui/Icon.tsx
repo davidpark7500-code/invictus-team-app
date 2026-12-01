@@ -1,4 +1,4 @@
-import { SymbolView, type SymbolWeight } from 'expo-symbols';
+import { type AnimationSpec, SymbolView, type SymbolWeight } from 'expo-symbols';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { useTheme } from '@/theme/ThemeProvider';
@@ -51,6 +51,12 @@ export const icons = {
   notes: { ios: 'note.text', md: 'description' },
   trash: { ios: 'trash', md: 'delete' },
   grip: { ios: 'line.3.horizontal', md: 'drag_handle' },
+  heart: { ios: 'heart', md: 'favorite' },
+  heartFill: { ios: 'heart.fill', md: 'favorite' },
+  kudos: { ios: 'hand.thumbsup', md: 'thumb_up' },
+  kudosFill: { ios: 'hand.thumbsup.fill', md: 'thumb_up' },
+  rankUp: { ios: 'arrow.up', md: 'arrow_upward' },
+  cup: { ios: 'trophy.fill', md: 'trophy' },
   reorder: { ios: 'arrow.up.arrow.down', md: 'swap_vert' },
 } as const;
 
@@ -62,9 +68,11 @@ type Props = {
   color?: string;
   weight?: SymbolWeight;
   style?: StyleProp<ViewStyle>;
+  /** iPhone only: SF Symbol motion (bounce, pulse, scale). Change the icon's key to play it again. */
+  animationSpec?: AnimationSpec;
 };
 
-export function Icon({ name, size = 20, color, weight = 'medium', style }: Props) {
+export function Icon({ name, size = 20, color, weight = 'medium', style, animationSpec }: Props) {
   const { colors } = useTheme();
   const def = icons[name];
   return (
@@ -73,6 +81,7 @@ export function Icon({ name, size = 20, color, weight = 'medium', style }: Props
       size={size}
       weight={weight}
       tintColor={color ?? colors.text}
+      animationSpec={animationSpec}
       style={[{ width: size, height: size }, style]}
     />
   );

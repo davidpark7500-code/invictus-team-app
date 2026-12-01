@@ -1,7 +1,10 @@
 import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { LinearTransition, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { Glass } from '@/components/glass/Glass';
+import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
@@ -49,10 +52,36 @@ function Avatar({ row }: { row: RankedRow }) {
   );
 }
 
-export function RankingCard({ rows, meId, title }: { rows: RankedRow[]; meId: string; title: string }) {
+type Move = { by: number; stamp: number };
+
+/**
+ * Who moved up since the last numbers arrived, worked out while rendering (React's pattern for
+ * "compare with the previous props"). A new board (other week, all time) starts clean.
+ */
+function useRankMoves(rows: RankedRow[], boardKey: string) {
+  const [prev, setPrev] = useState({ rows, boardKey, tick: 0 });
+  const [moves, setMoves] = useState<Record<string, Move>>({});
+  if (prev.rows !== rows || prev.boardKey !== boardKey) {
+    const next: Record<string, Move> = boardKey === prev.boardKey ? { ...moves } : {};
+    if (boardKey === prev.boardKey) {
+      const before = new Map(prev.rows.map((r) => [r.userId, r.rank]));
+      for (const r of rows) {
+        const old = before.get(r.userId);
+        if (old !== undefined && r.rank < old && r.points > 0) next[r.userId] = { by: old - r.rank, stamp: prev.tick + 1 };
+      }
+    }
+    setPrev({ rows, boardKey, tick: prev.tick + 1 });
+    setMoves(next);
+  }
+  return moves;
+}
+
+export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: RankedRow[]; meId: string; title: string; boardKey?: string }) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const w = statWidth(width);
+  const moves = useRankMoves(rows, boardKey);
+  const reduce = useReducedMotion();
 
   return (
     <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.card, { borderColor: colors.border }]}>
@@ -69,8 +98,10 @@ export function RankingCard({ rows, meId, title }: { rows: RankedRow[]; meId: st
       {rows.map((row, i) => {
         const me = row.userId === meId;
         return (
-          <View
+          <Animated.View
             key={row.userId}
+            // Rows slide to their new place when the order changes.
+            layout={reduce ? undefined : LinearTransition.springify().damping(20).stiffness(180)}
             style={[
               styles.row,
               i > 0 && { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
@@ -78,9 +109,12 @@ export function RankingCard({ rows, meId, title }: { rows: RankedRow[]; meId: st
             ]}>
             <Avatar row={row} />
             {/* Names wrap; never truncate. The tinted row marks "you". */}
-            <Text style={styles.name} accessibilityLabel={me ? `${row.fullName}, you` : row.fullName}>
-              {row.fullName}
-            </Text>
+            <View style={styles.nameWrap}>
+              <Text style={styles.name} accessibilityLabel={me ? `${row.fullName}, you` : row.fullName}>
+                {row.fullName}
+              </Text>
+              {moves[row.userId] ? <RankUp key={moves[row.userId].stamp} by={moves[row.userId].by} /> : null}
+            </View>
             <Text style={[styles.stat, { width: w, color: row.memberships ? colors.brandText : colors.textTertiary }]}>
               {row.memberships}
             </Text>
@@ -90,10 +124,29 @@ export function RankingCard({ rows, meId, title }: { rows: RankedRow[]; meId: st
             <Text style={[styles.stat, styles.total, { width: w + PTS_EXTRA, color: row.points ? colors.text : colors.textTertiary }]}>
               {row.points}
             </Text>
-          </View>
+          </Animated.View>
         );
       })}
     </Glass>
+  );
+}
+
+/** "▲ 2": shows for a few seconds after someone climbs, then fades. */
+function RankUp({ by }: { by: number }) {
+  const { colors } = useTheme();
+  const shown = useSharedValue(0);
+  useEffect(() => {
+    shown.set(withSequence(withSpring(1, { damping: 12, stiffness: 220 }), withDelay(4000, withTiming(0, { duration: 400 }))));
+  }, [shown]);
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(1, shown.value),
+    transform: [{ scale: 0.6 + shown.value * 0.4 }],
+  }));
+  return (
+    <Animated.View style={[styles.rankUp, { backgroundColor: colors.brandSoft }, style]} accessibilityLabel={`Up ${by}`}>
+      <Icon name="rankUp" size={10} color={colors.brandText} weight="bold" />
+      <Text style={[styles.rankUpText, { color: colors.brandText }]}>{by}</Text>
+    </Animated.View>
   );
 }
 
@@ -131,7 +184,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { fontSize: 11, fontWeight: '800', lineHeight: 13, fontVariant: ['tabular-nums'] },
-  name: { flex: 1, fontSize: 15, fontWeight: '600', lineHeight: 19, paddingRight: Spacing.xs },
+  nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingRight: Spacing.xs },
+  name: { flexShrink: 1, fontSize: 15, fontWeight: '600', lineHeight: 19 },
+  rankUp: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
+  rankUpText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
   stat: { fontSize: 15, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
   total: { fontSize: 16, fontWeight: '800' },
 });
