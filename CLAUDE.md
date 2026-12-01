@@ -111,6 +111,15 @@ claims ([Certain] / [Likely] / [Guessing]), no filler praise.
   spot on Home), open `/account`: profile, Notifications (sale alerts), Appearance, sign out. It
   replaced Home's settings gear and Leaderboard's bell. Sign-in covers the whole app, not just the
   Leaderboard (demo mode lets everyone in until Supabase exists).
+- **Invictus Culture (owner, Dec 2026):** Home's team photo (and the first Quick Link, on Home
+  and Resources, in code not the database) opens `/culture`: a social-style feed, one post at a
+  time, full width at the photo's own shape, album chips to filter, videos play in place.
+  Rows in `culture_items`, files in the public `culture` bucket (migration 0018; admins write,
+  signed-in members read published). Admins add from the app (several at once; videos up to
+  500 MB stream from disk, a still is made for the tile; or a Dropbox link), Edit caption /
+  Delete on each post, Select for several, Rename album. iPhone HDR .mov videos don't play on
+  many Android phones or in Chrome: convert to H.264 MP4 first (avconvert, then ffmpeg).
+  The team photo file has its blurred frame replaced with black; the card pads it 12pt.
 - **Style sheet:** `docs/style-sheet.html`, regenerated from the values in tokens.ts by hand.
 - **Resource PDFs live in the app (owner, Nov 2026):** `public/docs/`, served by the app's website
   and linked with `appDoc()` in `src/data/mock.ts`; the iPhone app loads them from the live site,
