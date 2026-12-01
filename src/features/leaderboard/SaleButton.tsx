@@ -94,7 +94,8 @@ export function SaleButton({ kind, count, onTap }: { kind: SaleKind; count: numb
                 {count}
               </Text>
             </Animated.View>
-            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+            {/* Shrinks instead of cutting off "2 pts" when the phone's text size is large. */}
+            <Text variant="footnote" color="textSecondary" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
               {isMembership ? '$20 · 1 pt' : '$150+ · 2 pts'}
             </Text>
           </View>
