@@ -50,8 +50,7 @@ export const icons = {
   flag: { ios: 'flag.fill', md: 'flag' },
   notes: { ios: 'note.text', md: 'description' },
   trash: { ios: 'trash', md: 'delete' },
-  up: { ios: 'chevron.up', md: 'keyboard_arrow_up' },
-  down: { ios: 'chevron.down', md: 'keyboard_arrow_down' },
+  grip: { ios: 'line.3.horizontal', md: 'drag_handle' },
   reorder: { ios: 'arrow.up.arrow.down', md: 'swap_vert' },
 } as const;
 

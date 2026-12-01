@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { Card } from '@/components/ui/Card';
+import { DragList } from '@/components/ui/DragList';
 import { Icon } from '@/components/ui/Icon';
-import { ListRow } from '@/components/ui/ListRow';
-import { Pressable } from '@/components/ui/Pressable';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Text } from '@/components/ui/Text';
 import { useContent } from '@/data/content';
-import { loadResourceOrder, type OrderSection, saveResourceOrder } from '@/features/admin/adminContent';
+import { loadResourceOrder, type OrderItem, type OrderSection, saveResourceOrder } from '@/features/admin/adminContent';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
 
 type Status = { kind: 'idle' | 'saving' | 'saved' } | { kind: 'error'; message: string };
 
-/** Admins move sections, and the links inside each section, up and down. Every move saves by itself. */
+/** Admins drag sections, and the links inside each section, into order. Every move saves by itself. */
 export default function ReorderResourcesScreen() {
   const { role } = useAuth();
   if (role !== 'admin') {
@@ -33,6 +33,7 @@ function Reorder() {
   const [sections, setSections] = useState<OrderSection[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [dragging, setDragging] = useState(false);
 
   // What the server holds now, so each save writes only what changed.
   const savedNames = useRef<string[]>([]);
@@ -102,28 +103,24 @@ function Reorder() {
     );
   }
 
-  const moveSection = (from: number, to: number) => change(move(sections, from, to));
-  const moveItem = (si: number, from: number, to: number) =>
-    change(sections.map((s, i) => (i === si ? { ...s, items: move(s.items, from, to) } : s)));
+  const setSection = (si: number, items: OrderItem[]) => change(sections.map((s, i) => (i === si ? { ...s, items } : s)));
 
   return (
-    <Screen playerInset={false}>
+    <Screen playerInset={false} scrollEnabled={!dragging}>
       <Text variant="subheadline" color="textSecondary" style={styles.intro}>
-        Tap the arrows to move things up or down. Each change saves by itself and shows for the team the next time their app refreshes.
+        Drag to change the order. Changes save on their own.
       </Text>
       <StatusLine status={status} />
 
       <SectionHeader title="Sections" />
-      <View style={styles.group}>
-        {sections.map((s, i) => (
-          <ListRow
-            key={s.name}
-            title={s.name}
-            meta={s.items.length === 1 ? '1 item' : `${s.items.length} items`}
-            trailing={<Arrows label={s.name} index={i} count={sections.length} onMove={(to) => moveSection(i, to)} />}
-          />
-        ))}
-      </View>
+      <DragList
+        items={sections}
+        keyOf={sectionKey}
+        labelOf={sectionKey}
+        onReorder={change}
+        onDragging={setDragging}
+        renderRow={(s) => <DragRow title={s.name} meta={s.items.length === 1 ? '1 item' : `${s.items.length} items`} />}
+      />
 
       {sections.map((s, si) => (
         <View key={s.name} style={styles.group}>
@@ -134,14 +131,14 @@ function Reorder() {
             </Text>
           ) : null}
           {s.items.length ? (
-            s.items.map((it, i) => (
-              <ListRow
-                key={it.id}
-                title={it.title}
-                meta={it.published ? undefined : 'Hidden'}
-                trailing={<Arrows label={it.title} index={i} count={s.items.length} onMove={(to) => moveItem(si, i, to)} />}
-              />
-            ))
+            <DragList
+              items={s.items}
+              keyOf={itemKey}
+              labelOf={itemTitle}
+              onReorder={(items) => setSection(si, items)}
+              onDragging={setDragging}
+              renderRow={(it) => <DragRow title={it.title} meta={it.published ? undefined : 'Hidden'} />}
+            />
           ) : (
             <Text variant="footnote" color="textTertiary" style={styles.note}>
               Nothing here yet.
@@ -153,36 +150,23 @@ function Reorder() {
   );
 }
 
-function move<T>(list: T[], from: number, to: number): T[] {
-  const next = list.slice();
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item);
-  return next;
-}
+const sectionKey = (s: OrderSection) => s.name;
+const itemKey = (it: OrderItem) => it.id;
+const itemTitle = (it: OrderItem) => it.title;
 
-function Arrows({ label, index, count, onMove }: { label: string; index: number; count: number; onMove: (to: number) => void }) {
+/** One row: a card with the name, room on the right for the grip. */
+function DragRow({ title, meta }: { title: string; meta?: string }) {
   return (
-    <View style={styles.arrows}>
-      <ArrowButton icon="up" label={`Move ${label} up`} disabled={index === 0} onPress={() => onMove(index - 1)} />
-      <ArrowButton icon="down" label={`Move ${label} down`} disabled={index === count - 1} onPress={() => onMove(index + 1)} />
-    </View>
-  );
-}
-
-function ArrowButton({ icon, label, disabled, onPress }: { icon: 'up' | 'down'; label: string; disabled: boolean; onPress: () => void }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      scaleTo={0.9}
-      hitSlop={4}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      style={[styles.arrow, { backgroundColor: colors.fill }, disabled && styles.off]}>
-      <Icon name={icon} size={16} color={colors.text} weight="semibold" />
-    </Pressable>
+    <Card padded={false} style={styles.card}>
+      <Text variant="headline" numberOfLines={1}>
+        {title}
+      </Text>
+      {meta ? (
+        <Text variant="caption" color="textTertiary">
+          {meta}
+        </Text>
+      ) : null}
+    </Card>
   );
 }
 
@@ -211,7 +195,5 @@ const styles = StyleSheet.create({
   note: { paddingHorizontal: Spacing.xs },
   group: { gap: 12 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: Spacing.xs },
-  arrows: { flexDirection: 'row', gap: Spacing.sm },
-  arrow: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  off: { opacity: 0.3 },
+  card: { flex: 1, justifyContent: 'center', gap: 2, paddingLeft: Spacing.lg, paddingRight: 60 },
 });
