@@ -16,6 +16,7 @@ export default function ResourcesStack() {
       <Stack.Screen name="index" options={{ title: 'Resources', headerShown: false }} />
       <Stack.Screen name="[id]" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="edit/[id]" options={{ title: 'Edit resource', headerLargeTitle: false }} />
+      <Stack.Screen name="reorder" options={{ title: 'Change order', headerLargeTitle: false }} />
     </Stack>
   );
 }

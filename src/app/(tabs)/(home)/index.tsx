@@ -20,6 +20,7 @@ import { registrationUrlOf } from '@/data/mock';
 import type { TeamEvent } from '@/data/types';
 import { openDocument } from '@/features/media/openDocument';
 import { rowKind } from '@/features/resources/kinds';
+import { ReorderLink } from '@/features/resources/ReorderLink';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
 
@@ -75,6 +76,7 @@ export default function HomeScreen() {
           onPress={() => router.push(`/resources/${r.id}`, { withAnchor: true })}
         />
       ))}
+      <ReorderLink label="Change Quick Links order" />
     </Screen>
   );
 }

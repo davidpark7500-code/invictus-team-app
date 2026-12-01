@@ -10,6 +10,7 @@ import { TabHeader } from '@/components/ui/TabHeader';
 import { useContent } from '@/data/content';
 import { CultureLinkRow } from '@/features/culture/CultureLinkRow';
 import { rowKind } from '@/features/resources/kinds';
+import { ReorderLink } from '@/features/resources/ReorderLink';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
@@ -54,6 +55,7 @@ export default function ResourcesScreen() {
           accessibilityLabel="Search resources"
         />
       </View>
+      {query ? null : <ReorderLink label="Change order" />}
       {grouped.map(([section, list, withCulture]) => (
         <View key={section} style={styles.group}>
           <SectionHeader

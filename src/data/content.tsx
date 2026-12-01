@@ -34,8 +34,21 @@ type ContentState = Content & {
 const CACHE_KEY = 'invictus.content.v1';
 /** Signed links to private files last this long; content refreshes well before that. */
 const SIGNED_URL_SECONDS = 60 * 60 * 24;
-/** Resources tab section order; unknown sections go last, in the order they appear. */
-const SECTION_ORDER = ['Quick Links', 'Onboarding Talks', 'CNA Resources', 'Onboarding'];
+/**
+ * Resources tab section order until an admin reorders them (app_text "resource_sections",
+ * one name per line). Unknown sections go last, in the order they appear.
+ */
+export const DEFAULT_SECTION_ORDER = ['Quick Links', 'Onboarding Talks', 'CNA Resources', 'Onboarding'];
+export const SECTION_ORDER_KEY = 'resource_sections';
+
+/** The saved section order, or the default when none is saved. */
+export function parseSectionOrder(value?: string | null): string[] {
+  const names = (value ?? '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return names.length ? names : DEFAULT_SECTION_ORDER;
+}
 
 const BUILT_IN: Content = {
   resources: builtIn.resources,
@@ -155,9 +168,11 @@ async function loadContent(): Promise<Content> {
   const resourceRows = (res.data ?? []) as ResourceRow[];
   const signed = await signPrivateFiles(resourceRows.map((r) => r.storage_path).filter((p): p is string => !!p));
 
+  const text = Object.fromEntries(((txt.data ?? []) as { key: string; value: string }[]).map((t) => [t.key, t.value]));
+  const sectionOrder = parseSectionOrder(text[SECTION_ORDER_KEY]);
   const sectionRank = (s: string) => {
-    const i = SECTION_ORDER.indexOf(s);
-    return i === -1 ? SECTION_ORDER.length : i;
+    const i = sectionOrder.indexOf(s);
+    return i === -1 ? sectionOrder.length : i;
   };
   const resources = resourceRows
     .slice()
@@ -202,7 +217,6 @@ async function loadContent(): Promise<Content> {
     videoSource: p.video_source ?? undefined,
   }));
 
-  const text = Object.fromEntries(((txt.data ?? []) as { key: string; value: string }[]).map((t) => [t.key, t.value]));
   const welcome = text.welcome
     ? text.welcome
         .split(/\n\s*\n/)

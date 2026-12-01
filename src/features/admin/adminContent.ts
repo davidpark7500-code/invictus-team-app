@@ -1,6 +1,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import { parseSectionOrder, SECTION_ORDER_KEY } from '@/data/content';
 import type { EventType, ResourceKind } from '@/data/types';
 import { supabase } from '@/lib/supabase';
 
@@ -88,6 +89,65 @@ export async function saveResource(row: ResourceRow): Promise<string | null> {
   if (!data?.length) return 'Only admins can change resources.';
   return null;
 }
+
+// ---------------------------------------------------------------- order
+
+export type OrderItem = { id: string; title: string; section: string; published: boolean; sort_order: number };
+export type OrderSection = { name: string; items: OrderItem[] };
+
+/** Every resource, hidden ones too, grouped into sections in the order the Resources tab shows them. */
+export async function loadResourceOrder(): Promise<OrderSection[] | string> {
+  if (!supabase) return 'Not connected to the server.';
+  const [res, txt] = await Promise.all([
+    supabase.from('resources').select('id, title, section, published, sort_order').order('sort_order').order('title'),
+    supabase.from('app_text').select('value').eq('key', SECTION_ORDER_KEY).maybeSingle(),
+  ]);
+  if (res.error) return res.error.message;
+  const rows = (res.data ?? []) as OrderItem[];
+  const saved = parseSectionOrder((txt.data as { value: string } | null)?.value);
+  const present = [...new Set(rows.map((r) => r.section))];
+  // Saved order first (only sections that still exist, plus Quick Links, which always shows), then any new ones.
+  const names = [
+    ...saved.filter((s) => present.includes(s) || s === QUICK_LINKS),
+    ...present.filter((s) => !saved.includes(s)),
+  ];
+  if (!names.includes(QUICK_LINKS)) names.unshift(QUICK_LINKS);
+  return names.map((name) => ({ name, items: rows.filter((r) => r.section === name) }));
+}
+
+/**
+ * Saves the order on screen: section order into app_text, and 1, 2, 3… as each resource's
+ * sort_order within its section (only rows whose number changes are written).
+ * Returns the order as now saved, or an error message.
+ */
+export async function saveResourceOrder(sections: OrderSection[], savedSectionNames: string[]): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const db = supabase;
+  const names = sections.map((s) => s.name);
+  const writes: PromiseLike<{ error: { message: string } | null; data: unknown[] | null }>[] = [];
+  if (names.join('\n') !== savedSectionNames.join('\n')) {
+    writes.push(
+      db
+        .from('app_text')
+        .upsert({ key: SECTION_ORDER_KEY, value: names.join('\n'), updated_at: new Date().toISOString() })
+        .select('key'),
+    );
+  }
+  for (const section of sections) {
+    section.items.forEach((item, i) => {
+      if (item.sort_order !== i + 1) {
+        writes.push(db.from('resources').update({ sort_order: i + 1 }).eq('id', item.id).select('id'));
+      }
+    });
+  }
+  const results = await Promise.all(writes);
+  const failed = results.find((r) => r.error);
+  if (failed?.error) return failed.error.message;
+  if (results.some((r) => !r.data?.length)) return 'Only admins can change the order.';
+  return null;
+}
+
+const QUICK_LINKS = 'Quick Links';
 
 export async function deleteRow(table: 'events' | 'resources', id: string): Promise<string | null> {
   if (!supabase) return 'Not connected to the server.';

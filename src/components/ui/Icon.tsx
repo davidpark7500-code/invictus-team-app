@@ -50,6 +50,9 @@ export const icons = {
   flag: { ios: 'flag.fill', md: 'flag' },
   notes: { ios: 'note.text', md: 'description' },
   trash: { ios: 'trash', md: 'delete' },
+  up: { ios: 'chevron.up', md: 'keyboard_arrow_up' },
+  down: { ios: 'chevron.down', md: 'keyboard_arrow_down' },
+  reorder: { ios: 'arrow.up.arrow.down', md: 'swap_vert' },
 } as const;
 
 export type IconName = keyof typeof icons;
