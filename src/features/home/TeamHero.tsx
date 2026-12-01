@@ -77,8 +77,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: INK,
   },
-  /** Source photo is 1093 × 618; the box matches it exactly so no one is cropped. Its frame is black in the file. */
-  photo: { width: '100%', aspectRatio: 1093 / 618 },
+  /**
+   * Source photo is 1093 × 608; the box matches it exactly so no one is cropped. Its rounded
+   * frame is black in the file, and it sits the same distance from the top and both sides.
+   */
+  photo: { aspectRatio: 1093 / 608, marginTop: Spacing.md, marginHorizontal: Spacing.md },
   copy: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.xs, paddingBottom: Spacing.xl, gap: Spacing.xxs },
   eyebrow: { letterSpacing: 1.6, fontWeight: '700' },
   title: { color: '#FFFFFF' },
