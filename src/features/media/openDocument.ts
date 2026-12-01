@@ -1,5 +1,5 @@
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
-import { Platform, Share } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 
 /**
  * Open a web link, or a PDF on iPhone and Android, in an in-app browser sheet
@@ -17,6 +17,24 @@ export async function openDocument(url: string) {
     presentationStyle: WebBrowserPresentationStyle.PAGE_SHEET,
     controlsColor: undefined,
   });
+}
+
+/**
+ * Open a web page in the person's own browser app (Safari, Chrome…), leaving this app, rather than
+ * the sheet inside it. Used for web-link resources. Falls back to the in-app sheet if the phone
+ * won't hand the link over.
+ */
+export async function openInBrowser(url: string) {
+  if (!url) return;
+  if (Platform.OS === 'web') {
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
+  try {
+    await Linking.openURL(url);
+  } catch {
+    await openDocument(url);
+  }
 }
 
 /** Native share sheet (Messages, Mail, AirDrop...). Falls back to copying the link on the web. */

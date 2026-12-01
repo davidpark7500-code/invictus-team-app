@@ -17,7 +17,7 @@ import { toDirectMediaUrl } from '@/features/media/dropbox';
 import { ImageViewer } from '@/features/media/ImageViewer';
 import { isImageUrl } from '@/features/media/imageUrl';
 import { InlineVideo } from '@/features/media/InlineVideo';
-import { openDocument, shareDocument } from '@/features/media/openDocument';
+import { openDocument, openInBrowser, shareDocument } from '@/features/media/openDocument';
 import { PdfViewer, showsPdfInline } from '@/features/media/PdfViewer';
 import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
 import { useAuth } from '@/lib/AuthProvider';
@@ -110,7 +110,7 @@ export default function ResourceDetailScreen() {
               label={resource.kind === 'pdf' ? 'View PDF' : 'Open link'}
               icon={KIND_ICON[resource.kind]}
               disabled={!resource.url}
-              onPress={() => openDocument(resource.kind === 'pdf' ? toDirectMediaUrl(resource.url) : resource.url)}
+              onPress={() => (resource.kind === 'pdf' ? openDocument(toDirectMediaUrl(resource.url)) : openInBrowser(resource.url))}
             />
             <Button
               label="Share"
