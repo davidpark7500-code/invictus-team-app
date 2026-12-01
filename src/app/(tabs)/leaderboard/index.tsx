@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 're
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Glass, GlassGroup } from '@/components/glass/Glass';
+import { Glass } from '@/components/glass/Glass';
 import { Icon } from '@/components/ui/Icon';
 import { TabHeader, useTabRootScroll } from '@/components/ui/TabHeader';
 import { Text } from '@/components/ui/Text';
@@ -161,33 +161,31 @@ export default function LeaderboardScreen() {
 
           {view === 'ranking' ? (
             <>
-            <GlassGroup spacing={4} style={[styles.segment, { backgroundColor: colors.fill }]}>
-              {(['week', 'all'] as Period[]).map((p) => {
-                const on = period === p;
-                return (
-                  <Pressable key={p} style={styles.segmentItem} onPress={() => setPeriod(p)} accessibilityState={{ selected: on }}>
-                    <View style={[styles.segmentInner, on && { backgroundColor: colors.backgroundElevated }]}>
-                      <Text variant="subheadline" style={{ fontWeight: '600' }} color={on ? 'text' : 'textSecondary'}>
-                        {p === 'week' ? 'This week' : 'All time'}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </GlassGroup>
-
-            {period === 'week' ? (
-              <View style={styles.weekNav}>
-                <WeekArrow dir="prev" disabled={week <= LAUNCH_WEEK} onPress={() => setWeek(shiftWeek(week, -1))} />
-                <View style={styles.weekLabel}>
-                  <Text variant="headline">{formatWeekRange(week)}</Text>
+            {/* One row: the week (with arrows) on the left, Week / All time on the right. */}
+            <View style={styles.periodRow}>
+              {period === 'week' ? (
+                <>
+                  <WeekArrow dir="prev" disabled={week <= LAUNCH_WEEK} onPress={() => setWeek(shiftWeek(week, -1))} />
+                  <View style={styles.weekLabel}>
+                    <Text variant="subheadline" numberOfLines={1} style={styles.weekRange}>
+                      {formatWeekRange(week)}
+                    </Text>
+                    <Text variant="caption" color="textSecondary" numberOfLines={1}>
+                      {week === thisWeek ? `Closes ${formatWeekEnd(week)}` : `Closed ${formatWeekEnd(week)}`}
+                    </Text>
+                  </View>
+                  <WeekArrow dir="next" disabled={week >= thisWeek} onPress={() => setWeek(shiftWeek(week, 1))} />
+                </>
+              ) : (
+                <View style={[styles.weekLabel, styles.allTimeLabel]}>
+                  <Text variant="headline">All time</Text>
                   <Text variant="caption" color="textSecondary">
-                    {week === thisWeek ? `This week · closes ${formatWeekEnd(week)}` : `Closed ${formatWeekEnd(week)}`}
+                    Every sale since launch
                   </Text>
                 </View>
-                <WeekArrow dir="next" disabled={week >= thisWeek} onPress={() => setWeek(shiftWeek(week, 1))} />
-              </View>
-            ) : null}
+              )}
+              <PeriodChip period={period} onChange={setPeriod} />
+            </View>
 
             <Text variant="caption" color="textSecondary" style={styles.center}>
               <Text variant="caption" style={{ fontWeight: '700', color: colors.brandText }}>1 point</Text> per membership ·{' '}
@@ -261,7 +259,7 @@ export default function LeaderboardScreen() {
   );
 }
 
-/** Ranking or Live activity: two big tabs, so the feed isn't hidden under a long board. */
+/** Ranking or Live activity: underlined text tabs, light enough not to compete with the sale buttons. */
 function ViewSwitch({ view, onChange, unseen }: { view: View_; onChange: (v: View_) => void; unseen: number }) {
   const { colors } = useTheme();
   const tabs: { key: View_; label: string }[] = [
@@ -269,20 +267,21 @@ function ViewSwitch({ view, onChange, unseen }: { view: View_; onChange: (v: Vie
     { key: 'live', label: 'Live activity' },
   ];
   return (
-    <View style={[styles.segment, { backgroundColor: colors.fill }]} accessibilityRole="tablist">
+    <View style={[styles.tabs, { borderBottomColor: colors.border }]} accessibilityRole="tablist">
       {tabs.map((t) => {
         const on = view === t.key;
         return (
           <Pressable
             key={t.key}
-            style={styles.segmentItem}
             onPress={() => onChange(t.key)}
+            hitSlop={8}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={t.key === 'live' && unseen ? `${t.label}, ${unseen} new` : t.label}>
-            <View style={[styles.segmentInner, styles.tabInner, on && { backgroundColor: colors.brandSoft }]}>
-              {t.key === 'live' ? <LiveDot /> : <Icon name="cup" size={14} color={on ? colors.brandText : colors.textSecondary} />}
-              <Text variant="subheadline" style={{ fontWeight: '700', color: on ? colors.brandText : colors.textSecondary }}>
+            accessibilityLabel={t.key === 'live' && unseen ? `${t.label}, ${unseen} new` : t.label}
+            style={styles.tab}>
+            <View style={styles.tabLabel}>
+              {t.key === 'live' ? <LiveDot /> : null}
+              <Text variant="headline" style={{ color: on ? colors.text : colors.textSecondary }}>
                 {t.label}
               </Text>
               {t.key === 'live' && unseen > 0 ? (
@@ -291,6 +290,33 @@ function ViewSwitch({ view, onChange, unseen }: { view: View_; onChange: (v: Vie
                 </View>
               ) : null}
             </View>
+            <View style={[styles.underline, { backgroundColor: on ? colors.brand : 'transparent' }]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** This week or All time, as a small two-part chip beside the week. */
+function PeriodChip({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.chip, { backgroundColor: colors.fill }]}>
+      {(['week', 'all'] as Period[]).map((p) => {
+        const on = period === p;
+        return (
+          <Pressable
+            key={p}
+            onPress={() => onChange(p)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={p === 'week' ? 'Show by week' : 'Show all time'}
+            style={[styles.chipItem, on && { backgroundColor: colors.backgroundElevated }]}>
+            <Text variant="caption" style={{ fontWeight: '700', color: on ? colors.text : colors.textSecondary }}>
+              {p === 'week' ? 'Week' : 'All time'}
+            </Text>
           </Pressable>
         );
       })}
@@ -378,15 +404,19 @@ const styles = StyleSheet.create({
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   meInitials: { fontSize: 14, fontWeight: '700' },
   buttons: { flexDirection: 'row', gap: Spacing.md },
-  segment: { flexDirection: 'row', padding: 4, borderRadius: 999, gap: 4 },
-  segmentItem: { flex: 1 },
-  segmentInner: { alignItems: 'center', paddingVertical: 9, borderRadius: 999 },
-  tabInner: { flexDirection: 'row', justifyContent: 'center', gap: 7, paddingVertical: 11 },
+  tabs: { flexDirection: 'row', gap: Spacing.xl, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: Spacing.xs },
+  tab: { paddingTop: 4 },
+  tabLabel: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingBottom: 10 },
+  underline: { height: 3, borderRadius: 2, marginBottom: -StyleSheet.hairlineWidth },
+  periodRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  weekRange: { fontWeight: '700' },
+  allTimeLabel: { alignItems: 'flex-start', paddingLeft: Spacing.xs },
+  chip: { flexDirection: 'row', padding: 3, borderRadius: 999, gap: 2 },
+  chipItem: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
   badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
   liveDot: { width: 8, height: 8 },
   liveRing: { borderRadius: 4 },
-  weekNav: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   weekLabel: { flex: 1, alignItems: 'center', gap: 2 },
   disabled: { opacity: 0.35 },
   feed: { borderWidth: StyleSheet.hairlineWidth, padding: Spacing.lg, gap: Spacing.md },
