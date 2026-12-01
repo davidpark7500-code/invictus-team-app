@@ -12,6 +12,8 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { DeleteAccount } from '@/features/account/DeleteAccount';
 import { EditNameSheet } from '@/features/account/EditNameSheet';
+import { MyAvatar } from '@/features/account/MyAvatar';
+import { chooseProfilePhoto, removeProfilePhoto } from '@/features/account/profilePhoto';
 import { useAccount } from '@/features/account/useAccount';
 import { NotificationSettings } from '@/features/account/NotificationSettings';
 import { useAuth } from '@/lib/AuthProvider';
@@ -30,10 +32,30 @@ const options: { value: ThemePreference; label: string; icon: IconName }[] = [
 /** Everything personal in one place, opened from the account button on every tab. */
 export default function AccountScreen() {
   const { preference, setPreference, colors, reduceTransparency } = useTheme();
-  const { demoMode, role, signOut } = useAuth();
-  const { name, initials, email } = useAccount();
+  const { demoMode, role, signOut, session, photoUrl, setPhotoUrl } = useAuth();
+  const { name, email } = useAccount();
   const router = useRouter();
   const [editingName, setEditingName] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  const changePhoto = async () => {
+    if (!session) return;
+    setPhotoError(null);
+    setPhotoBusy(true);
+    const result = await chooseProfilePhoto(session.user.id);
+    setPhotoBusy(false);
+    if (result.url) setPhotoUrl(result.url);
+    if (result.error) setPhotoError(result.error);
+  };
+  const removePhoto = async () => {
+    if (!session) return;
+    setPhotoBusy(true);
+    const error = await removeProfilePhoto(session.user.id);
+    setPhotoBusy(false);
+    if (error) setPhotoError(error);
+    else setPhotoUrl(null);
+  };
 
   return (
     <Screen playerInset={false} contentContainerStyle={styles.content}>
@@ -44,9 +66,7 @@ export default function AccountScreen() {
 
       <Card>
         <View style={styles.profile}>
-          <View style={[styles.avatar, { backgroundColor: colors.brandSoft }]}>
-            <Text style={[styles.avatarText, { color: colors.brandText }]}>{initials}</Text>
-          </View>
+          <MyAvatar size={64} />
           <View style={styles.profileText}>
             <Text variant="headline" numberOfLines={1}>
               {name}
@@ -60,7 +80,23 @@ export default function AccountScreen() {
         </View>
         {!demoMode ? (
           <View style={styles.editName}>
+            <Button
+              label={photoUrl ? 'Change photo' : 'Add a photo'}
+              icon="photo"
+              variant="glass"
+              loading={photoBusy}
+              onPress={changePhoto}
+            />
             <Button label="Edit name" icon="edit" variant="glass" onPress={() => setEditingName(true)} />
+            {photoUrl ? <Button label="Remove photo" variant="quiet" disabled={photoBusy} onPress={removePhoto} /> : null}
+            <Text variant="caption" color="textTertiary">
+              Your photo shows beside your name on the Leaderboard.
+            </Text>
+            {photoError ? (
+              <Text variant="footnote" color="danger">
+                {photoError}
+              </Text>
+            ) : null}
           </View>
         ) : null}
       </Card>
@@ -128,10 +164,8 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1 },
   segmentInner: { alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.md },
   profile: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 20, fontWeight: '700' },
   profileText: { flex: 1, gap: 2 },
-  editName: { marginTop: Spacing.md },
+  editName: { marginTop: Spacing.md, gap: Spacing.sm },
   about: { alignSelf: 'center', marginTop: Spacing.lg, padding: Spacing.xs },
   centerText: { textAlign: 'center' },
 });

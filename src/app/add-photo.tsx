@@ -1,0 +1,67 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { Button } from '@/components/ui/Button';
+import { Screen } from '@/components/ui/Screen';
+import { Text } from '@/components/ui/Text';
+import { MyAvatar } from '@/features/account/MyAvatar';
+import { chooseProfilePhoto } from '@/features/account/profilePhoto';
+import { useAccount } from '@/features/account/useAccount';
+import { useAuth } from '@/lib/AuthProvider';
+import { Spacing } from '@/theme/tokens';
+
+/**
+ * Shown once, after someone signs in without a photo (see usePhotoPrompt). They can add
+ * one later from the Account screen.
+ */
+export default function AddPhotoScreen() {
+  const router = useRouter();
+  const { session, setPhotoUrl } = useAuth();
+  const { name } = useAccount();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const choose = async () => {
+    if (!session) return;
+    setError(null);
+    setBusy(true);
+    const result = await chooseProfilePhoto(session.user.id);
+    setBusy(false);
+    if (result.error) return setError(result.error);
+    if (result.url) {
+      setPhotoUrl(result.url);
+      router.back();
+    }
+  };
+
+  return (
+    <Screen playerInset={false} contentContainerStyle={styles.content}>
+      <View style={styles.top}>
+        <MyAvatar size={120} />
+        <Text variant="title1" style={styles.center}>
+          Add your photo
+        </Text>
+        <Text variant="body" color="textSecondary" style={styles.center}>
+          It shows beside {name} on the Leaderboard, so the team can put a face to every sale.
+        </Text>
+      </View>
+      {error ? (
+        <Text variant="footnote" color="danger" style={styles.center}>
+          {error}
+        </Text>
+      ) : null}
+      <Button label="Choose a photo" icon="photo" loading={busy} onPress={choose} />
+      <Button label="Not now" variant="quiet" disabled={busy} onPress={() => router.back()} />
+      <Text variant="caption" color="textTertiary" style={styles.center}>
+        You can add or change it any time: tap your initials at the top right.
+      </Text>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingTop: Spacing.xxl, gap: Spacing.md },
+  top: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
+  center: { textAlign: 'center' },
+});

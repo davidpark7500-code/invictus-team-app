@@ -12,6 +12,7 @@ import { FloatingMiniPlayer } from '@/features/audio/MiniPlayer';
 import { PlayerProvider } from '@/features/audio/PlayerProvider';
 import { ContentProvider } from '@/data/content';
 import { useNotificationTaps } from '@/features/account/useNotificationTaps';
+import { usePhotoPrompt } from '@/features/account/usePhotoPrompt';
 import { AuthProvider, useAuth } from '@/lib/AuthProvider';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 
@@ -36,6 +37,7 @@ function RootNavigator() {
   const { scheme, colors } = useTheme();
   const signedIn = demoMode || !!session;
   useNotificationTaps(signedIn && !loading);
+  usePhotoPrompt(signedIn && !loading);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
@@ -59,6 +61,10 @@ function RootNavigator() {
               presentation: 'modal',
               contentStyle: { backgroundColor: colors.backgroundElevated },
             }}
+          />
+          <Stack.Screen
+            name="add-photo"
+            options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }}
           />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>

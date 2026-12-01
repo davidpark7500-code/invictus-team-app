@@ -16,6 +16,9 @@ type AuthContextValue = {
   session: Session | null;
   loading: boolean;
   role: Role;
+  /** The signed-in person's Leaderboard photo; null when they have none, undefined while loading. */
+  photoUrl: string | null | undefined;
+  setPhotoUrl: (url: string | null) => void;
   /** No Supabase env configured: let everyone in on mock data. */
   demoMode: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
@@ -28,9 +31,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
-  // Role as loaded for one user; anyone else (or signed out) is a member until theirs loads.
-  const [loadedRole, setLoadedRole] = useState<{ userId: string; role: Role } | null>(null);
-  const role: Role = loadedRole && loadedRole.userId === session?.user.id ? loadedRole.role : 'member';
+  // Role and photo as loaded for one user; anyone else (or signed out) is a member until theirs loads.
+  const [loaded, setLoaded] = useState<{ userId: string; role: Role; photoUrl: string | null } | null>(null);
+  const mine = loaded && loaded.userId === session?.user.id ? loaded : null;
+  const role: Role = mine?.role ?? 'member';
+  const photoUrl = mine ? mine.photoUrl : undefined;
 
   useEffect(() => {
     if (!supabase) return;
@@ -47,10 +52,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!supabase || !userId) return;
     supabase
       .from('profiles')
-      .select('role')
+      .select('role, photo_url')
       .eq('id', userId)
       .single()
-      .then(({ data }) => setLoadedRole({ userId, role: data?.role === 'admin' ? 'admin' : 'member' }));
+      .then(({ data }) =>
+        setLoaded({ userId, role: data?.role === 'admin' ? 'admin' : 'member', photoUrl: (data?.photo_url as string | null) ?? null }),
+      );
   }, [session?.user.id]);
 
   const value = useMemo<AuthContextValue>(
@@ -58,6 +65,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       loading,
       role,
+      photoUrl,
+      setPhotoUrl(url) {
+        setLoaded((l) => (l ? { ...l, photoUrl: url } : l));
+      },
       demoMode: !supabaseConfigured,
       async signIn(email, password) {
         if (!supabase) return 'Supabase is not configured.';
@@ -83,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await supabase?.auth.signOut();
       },
     }),
-    [session, loading, role],
+    [session, loading, role, photoUrl],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
