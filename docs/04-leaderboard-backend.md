@@ -70,6 +70,16 @@ and `--verify` reports it.
    to email everyone a password-reset link. Share the team code for new sign-ups.
 4. Point pulseinvictus.com at a "we moved" notice. Pause (don't delete) the old project for ~30 days.
 
+**Automatic sync during the switch (Nov 30 2026):** the `sync-pulse` Edge Function runs every
+5 minutes (pg_cron job `sync-pulse`, migration 0016). One way, old to new: new Pulse people
+(name, photo), logins for accounts not yet signed in here, new sales, and sales undone on Pulse
+in the last 2 days. Existing profiles here are never overwritten, and copied sales don't send
+push alerts (Pulse already did). It needs the old project's service-role key as the Edge
+Function secret `OLD_SERVICE_ROLE_KEY` (the owner adds it in the dashboard); without it each run
+just skips. Check runs with `select status_code, content from net._http_response order by created
+desc limit 5;`. Stop it when Pulse Leaderboard is retired: `select cron.unschedule('sync-pulse');`.
+It removes no more than 20 sales a run, and none if more than 20 look missing.
+
 ## Built (Nov 24 2026)
 The Leaderboard screen reads the new project (`useLeaderboard.ts`): week / all-time board ranked
 by points (1 per membership, 2 per $150+ order), logging sales, realtime feed with Undo (15 min),
