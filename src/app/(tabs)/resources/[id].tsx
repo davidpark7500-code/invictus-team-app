@@ -14,6 +14,8 @@ import { useContent } from '@/data/content';
 import type { Resource } from '@/data/types';
 import { usePlayer } from '@/features/audio/PlayerProvider';
 import { toDirectMediaUrl } from '@/features/media/dropbox';
+import { ImageViewer } from '@/features/media/ImageViewer';
+import { isImageUrl } from '@/features/media/imageUrl';
 import { InlineVideo } from '@/features/media/InlineVideo';
 import { openDocument, shareDocument } from '@/features/media/openDocument';
 import { PdfViewer, showsPdfInline } from '@/features/media/PdfViewer';
@@ -39,7 +41,9 @@ export default function ResourceDetailScreen() {
     );
   }
 
-  if (resource.kind === 'pdf' && resource.url && showsPdfInline) {
+  // A picture (whatever kind it was saved as) is fitted to the screen; a PDF opens in the PDF viewer.
+  const isImage = isImageUrl(resource.url);
+  if (resource.url && (isImage || (resource.kind === 'pdf' && showsPdfInline))) {
     return (
       <View style={styles.pdfScreen}>
         <Stack.Screen
@@ -67,7 +71,11 @@ export default function ResourceDetailScreen() {
             ),
           }}
         />
-        <PdfViewer key={resource.url} url={resource.url} title={resource.title} />
+        {isImage ? (
+          <ImageViewer key={resource.url} url={resource.url} title={resource.title} />
+        ) : (
+          <PdfViewer key={resource.url} url={resource.url} title={resource.title} />
+        )}
       </View>
     );
   }

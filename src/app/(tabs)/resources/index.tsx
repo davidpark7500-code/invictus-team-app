@@ -9,7 +9,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { TabHeader } from '@/components/ui/TabHeader';
 import { useContent } from '@/data/content';
 import { CultureLinkRow } from '@/features/culture/CultureLinkRow';
-import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
+import { rowKind } from '@/features/resources/kinds';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
@@ -65,10 +65,10 @@ export default function ResourcesScreen() {
           {list.map((r) => (
             <ListRow
               key={r.id}
-              icon={KIND_ICON[r.kind]}
+              icon={rowKind(r).icon}
               title={r.title}
               subtitle={r.speaker}
-              meta={KIND_LABEL[r.kind]}
+              meta={rowKind(r).label}
               onPress={() => router.push(`/resources/${r.id}`)}
             />
           ))}

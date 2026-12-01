@@ -19,7 +19,7 @@ import { useContent } from '@/data/content';
 import { registrationUrlOf } from '@/data/mock';
 import type { TeamEvent } from '@/data/types';
 import { openDocument } from '@/features/media/openDocument';
-import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
+import { rowKind } from '@/features/resources/kinds';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
 
@@ -68,10 +68,10 @@ export default function HomeScreen() {
       {quickLinks.map((r) => (
         <ListRow
           key={r.id}
-          icon={KIND_ICON[r.kind]}
+          icon={rowKind(r).icon}
           title={r.title}
           subtitle={r.speaker}
-          meta={KIND_LABEL[r.kind]}
+          meta={rowKind(r).label}
           onPress={() => router.push(`/resources/${r.id}`, { withAnchor: true })}
         />
       ))}
