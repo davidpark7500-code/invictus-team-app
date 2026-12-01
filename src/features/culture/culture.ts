@@ -280,16 +280,38 @@ export async function renameAlbum(from: string, to: string): Promise<string | nu
 }
 
 export async function deleteItem(item: CultureItem): Promise<string | null> {
+  return deleteItems([item]);
+}
+
+/** Deletes several at once, with their files. */
+export async function deleteItems(items: CultureItem[]): Promise<string | null> {
   if (!supabase) return 'Not connected to the server.';
-  const { data, error } = await supabase.from('culture_items').delete().eq('id', item.id).select('id');
+  if (!items.length) return null;
+  const { data, error } = await supabase
+    .from('culture_items')
+    .delete()
+    .in(
+      'id',
+      items.map((i) => i.id),
+    )
+    .select('id');
   if (error) return error.message;
-  if (!data?.length) return 'Only admins can delete this.';
-  if (item.storage_paths.length)
+  if (!data?.length) return 'Only admins can delete these.';
+  const paths = items.flatMap((i) => i.storage_paths);
+  if (paths.length)
     supabase.storage
       .from(BUCKET)
-      .remove(item.storage_paths)
+      .remove(paths)
       .catch(() => {});
   return null;
+}
+
+/** Sets the same caption on several items (empty clears it). */
+export async function setCaptions(ids: string[], caption: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { data, error } = await supabase.from('culture_items').update({ caption: caption.trim() }).in('id', ids).select('id');
+  if (error) return error.message;
+  return data?.length ? null : 'Only admins can change these.';
 }
 
 function slugify(text: string) {

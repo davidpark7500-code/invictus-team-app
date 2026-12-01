@@ -12,6 +12,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { TAB_HEADER_HEIGHT } from '@/components/ui/TabHeader';
 import { Text } from '@/components/ui/Text';
 import { AccountButton } from '@/features/account/AccountButton';
+import { CultureLinkRow } from '@/features/culture/CultureLinkRow';
 import { TeamHero } from '@/features/home/TeamHero';
 import { eventDay, formatEventPlace, formatEventWhen, formatRelativeDay, greeting, isUpcoming } from '@/data/format';
 import { useContent } from '@/data/content';
@@ -61,21 +62,19 @@ export default function HomeScreen() {
       {/* The guest link always rides with the next Group Evaluation, even when something else is sooner. */}
       {nextGroupEval && nextGroupEval.id !== nextEvent?.id ? <EventCard event={nextGroupEval} label="Next Group Evaluation" /> : null}
 
-      {quickLinks.length ? (
-        <>
-          <SectionHeader title="Quick Links" action="All resources" onAction={() => router.push('/resources')} />
-          {quickLinks.map((r) => (
-            <ListRow
-              key={r.id}
-              icon={KIND_ICON[r.kind]}
-              title={r.title}
-              subtitle={r.speaker}
-              meta={KIND_LABEL[r.kind]}
-              onPress={() => router.push(`/resources/${r.id}`, { withAnchor: true })}
-            />
-          ))}
-        </>
-      ) : null}
+      {/* Always shown: Invictus Culture leads the list, then the Quick Links resources. */}
+      <SectionHeader title="Quick Links" action="All resources" onAction={() => router.push('/resources')} />
+      <CultureLinkRow />
+      {quickLinks.map((r) => (
+        <ListRow
+          key={r.id}
+          icon={KIND_ICON[r.kind]}
+          title={r.title}
+          subtitle={r.speaker}
+          meta={KIND_LABEL[r.kind]}
+          onPress={() => router.push(`/resources/${r.id}`, { withAnchor: true })}
+        />
+      ))}
     </Screen>
   );
 }

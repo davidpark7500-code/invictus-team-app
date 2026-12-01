@@ -85,6 +85,17 @@ export function Choices<T extends string>({
   );
 }
 
+/** Ask before a destructive step, in your own words; resolves true when the admin confirms. */
+export function confirmDestructive(title: string, message: string, action = 'Delete'): Promise<boolean> {
+  if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+  return new Promise((resolve) =>
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: action, style: 'destructive', onPress: () => resolve(true) },
+    ]),
+  );
+}
+
 /** Ask before deleting; resolves true when the admin confirms. */
 export function confirmDelete(what: string): Promise<boolean> {
   const message = `Delete “${what}”? Everyone stops seeing it, and this can’t be undone.`;

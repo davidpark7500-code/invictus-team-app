@@ -8,6 +8,7 @@ import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { TabHeader } from '@/components/ui/TabHeader';
 import { useContent } from '@/data/content';
+import { CultureLinkRow } from '@/features/culture/CultureLinkRow';
 import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -28,7 +29,12 @@ export default function ResourcesScreen() {
       ? resources.filter((r) => `${r.title} ${r.speaker ?? ''} ${r.section}`.toLowerCase().includes(q))
       : resources;
     const sections = [...new Set(resources.map((r) => r.section))];
-    return sections.map((s) => [s, items.filter((r) => r.section === s)] as const).filter(([, list]) => list.length);
+    if (!sections.includes(QUICK_LINKS)) sections.unshift(QUICK_LINKS);
+    const showCulture = !q || 'invictus culture photos videos gallery quick links'.includes(q);
+    return sections
+      .map((s) => [s, items.filter((r) => r.section === s)] as const)
+      .filter(([s, list]) => list.length || (s === QUICK_LINKS && showCulture))
+      .map(([s, list]) => [s, list, s === QUICK_LINKS && showCulture] as const);
   }, [query, resources]);
 
   return (
@@ -48,13 +54,14 @@ export default function ResourcesScreen() {
           accessibilityLabel="Search resources"
         />
       </View>
-      {grouped.map(([section, list]) => (
+      {grouped.map(([section, list, withCulture]) => (
         <View key={section} style={styles.group}>
           <SectionHeader
             title={section}
             action={role === 'admin' ? 'Add' : undefined}
             onAction={() => router.push(`/resources/edit/new?section=${encodeURIComponent(section)}`)}
           />
+          {withCulture ? <CultureLinkRow /> : null}
           {list.map((r) => (
             <ListRow
               key={r.id}
@@ -70,6 +77,9 @@ export default function ResourcesScreen() {
     </Screen>
   );
 }
+
+/** Invictus Culture (a screen, not a resource) leads this section. */
+const QUICK_LINKS = 'Quick Links';
 
 const styles = StyleSheet.create({
   group: { gap: 12 },

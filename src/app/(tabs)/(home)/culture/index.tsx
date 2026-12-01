@@ -1,7 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Glass } from '@/components/glass/Glass';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
@@ -9,7 +11,8 @@ import { Pressable } from '@/components/ui/Pressable';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Text } from '@/components/ui/Text';
-import { type CultureItem, groupAlbums, useCulture } from '@/features/culture/culture';
+import { confirmDestructive } from '@/features/admin/form';
+import { type CultureItem, deleteItems, groupAlbums, setCaptions, useCulture } from '@/features/culture/culture';
 import { CultureGrid } from '@/features/culture/CultureGrid';
 import { CultureViewer } from '@/features/culture/CultureViewer';
 import { useAuth } from '@/lib/AuthProvider';
@@ -28,10 +31,10 @@ export default function CultureScreen() {
   const isAdmin = role === 'admin';
   const { items, error, refreshing, refresh, reload } = useCulture();
   const [filter, setFilter] = useState(ALL);
-  const [open, setOpen] = useState<{
-    list: CultureItem[];
-    index: number;
-  } | null>(null);
+  const [open, setOpen] = useState<{ list: CultureItem[]; index: number } | null>(null);
+  // Admins: several tiles ticked at once, to delete or caption together.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // Back from adding or editing: show the change.
   useFocusEffect(
@@ -45,20 +48,51 @@ export default function CultureScreen() {
   const photos = (items ?? []).filter((i) => i.kind === 'photo').length;
   const videos = (items ?? []).length - photos;
 
+  const toggle = (item: CultureItem) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.add(item.id);
+      return next;
+    });
+  const startSelecting = (item?: CultureItem) => {
+    setSelecting(true);
+    setSelected(new Set(item ? [item.id] : []));
+  };
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+
   return (
-    <>
+    <View style={styles.root}>
       <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <Text variant="body" color="textSecondary">
           Moments from our events, trips and celebrations. This is who we are.
         </Text>
 
-        {isAdmin ? (
-          <Button
-            label="Add photos and videos"
-            icon="add"
-            variant="glass"
-            onPress={() => router.push(filter === ALL ? '/culture/add' : `/culture/add?album=${encodeURIComponent(filter)}`)}
-          />
+        {isAdmin && !selecting ? (
+          <View style={styles.adminRow}>
+            <View style={styles.grow}>
+              <Button
+                label="Add photos and videos"
+                icon="add"
+                variant="glass"
+                onPress={() => router.push(filter === ALL ? '/culture/add' : `/culture/add?album=${encodeURIComponent(filter)}`)}
+              />
+            </View>
+            {items?.length ? <Button label="Select" variant="glass" onPress={() => startSelecting()} /> : null}
+          </View>
+        ) : null}
+        {isAdmin && !selecting && items?.length ? (
+          <Text variant="caption" color="textTertiary" style={styles.tip}>
+            Tip: open a photo to edit its caption or delete it, or tap Select to delete or caption several at once.
+          </Text>
+        ) : null}
+        {selecting ? (
+          <Text variant="subheadline" color="textSecondary" style={styles.tip}>
+            Tap photos and videos to select them.
+          </Text>
         ) : null}
 
         {items === null ? (
@@ -97,7 +131,8 @@ export default function CultureScreen() {
             ) : null}
 
             {shown.map((album) => {
-              const preview = filter === ALL && album.items.length > PREVIEW;
+              // While selecting, show every tile so nothing is out of reach.
+              const preview = filter === ALL && !selecting && album.items.length > PREVIEW;
               const tiles = preview ? album.items.slice(0, PREVIEW) : album.items;
               return (
                 <View key={album.name} style={styles.album}>
@@ -106,13 +141,31 @@ export default function CultureScreen() {
                     action={preview ? `See all ${album.items.length}` : undefined}
                     onAction={() => setFilter(album.name)}
                   />
-                  <CultureGrid items={tiles} onOpen={(index) => setOpen({ list: album.items, index })} />
+                  <CultureGrid
+                    items={tiles}
+                    onOpen={(index) => setOpen({ list: album.items, index })}
+                    selecting={selecting}
+                    selected={selected}
+                    onToggle={toggle}
+                    onLongPress={isAdmin && !selecting ? startSelecting : undefined}
+                  />
                 </View>
               );
             })}
           </>
         )}
       </Screen>
+
+      {selecting ? (
+        <SelectionBar
+          chosen={(items ?? []).filter((i) => selected.has(i.id))}
+          onCancel={stopSelecting}
+          onDone={() => {
+            stopSelecting();
+            reload();
+          }}
+        />
+      ) : null}
 
       <CultureViewer
         list={open?.list ?? []}
@@ -132,7 +185,112 @@ export default function CultureScreen() {
           reload();
         }}
       />
-    </>
+    </View>
+  );
+}
+
+/** Floats above the tab bar while selecting: caption or delete everything ticked. */
+function SelectionBar({ chosen, onCancel, onDone }: { chosen: CultureItem[]; onCancel: () => void; onDone: () => void }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [captioning, setCaptioning] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const n = chosen.length;
+  const bottom = Platform.select({ ios: 49 + insets.bottom, android: 80 + insets.bottom, default: 72 }) + Spacing.sm;
+
+  const remove = async () => {
+    const what = describe(chosen);
+    if (!(await confirmDestructive(`Delete ${what}?`, 'Everyone stops seeing them, and this can’t be undone.'))) return;
+    setBusy(true);
+    const err = await deleteItems(chosen);
+    setBusy(false);
+    if (err) return setError(err);
+    onDone();
+  };
+  const saveCaption = async () => {
+    setBusy(true);
+    const err = await setCaptions(
+      chosen.map((i) => i.id),
+      caption,
+    );
+    setBusy(false);
+    if (err) return setError(err);
+    onDone();
+  };
+
+  return (
+    <View pointerEvents="box-none" style={[styles.barWrap, { bottom }]}>
+      <Glass radius={Radius.lg} blur style={[styles.bar, { borderColor: colors.border }]}>
+        {captioning ? (
+          <>
+            <Text variant="footnote" color="textSecondary">
+              Caption for {describe(chosen)} (leave empty to clear)
+            </Text>
+            <TextInput
+              value={caption}
+              onChangeText={setCaption}
+              autoFocus
+              placeholder="e.g. Spring Leadership, day one"
+              placeholderTextColor={colors.textTertiary}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.fill }]}
+            />
+            <View style={styles.barRow}>
+              <BarButton label="Back" onPress={() => setCaptioning(false)} disabled={busy} />
+              <BarButton label="Save caption" strong onPress={saveCaption} disabled={busy} />
+            </View>
+          </>
+        ) : (
+          <View style={styles.barRow}>
+            <BarButton label="Cancel" onPress={onCancel} disabled={busy} />
+            <Text variant="subheadline" style={styles.count}>
+              {n ? `${n} selected` : 'None selected'}
+            </Text>
+            <BarButton label="Caption" icon="edit" onPress={() => setCaptioning(true)} disabled={busy || !n} />
+            <BarButton label="Delete" icon="trash" danger onPress={remove} disabled={busy || !n} />
+          </View>
+        )}
+        {error ? (
+          <Text variant="footnote" color="danger">
+            {error}
+          </Text>
+        ) : null}
+      </Glass>
+    </View>
+  );
+}
+
+function BarButton({
+  label,
+  icon,
+  onPress,
+  disabled,
+  danger,
+  strong,
+}: {
+  label: string;
+  icon?: 'edit' | 'trash';
+  onPress: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  strong?: boolean;
+}) {
+  const { colors } = useTheme();
+  const tint = danger ? colors.danger : strong ? colors.onBrand : colors.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={[styles.barButton, strong && { backgroundColor: colors.brand }, disabled && styles.disabled]}>
+      {icon ? <Icon name={icon} size={15} color={tint} /> : null}
+      <Text variant="subheadline" style={{ color: tint, fontWeight: '600' }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -144,13 +302,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
       accessibilityRole="tab"
       accessibilityState={{ selected: on }}
       style={[styles.chip, { backgroundColor: on ? colors.brand : colors.fill }]}>
-      <Text
-        variant="subheadline"
-        numberOfLines={1}
-        style={{
-          color: on ? colors.onBrand : colors.text,
-          fontWeight: on ? '600' : '400',
-        }}>
+      <Text variant="subheadline" numberOfLines={1} style={{ color: on ? colors.onBrand : colors.text, fontWeight: on ? '600' : '400' }}>
         {label}
       </Text>
     </Pressable>
@@ -159,25 +311,33 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** "3 photos", "1 video", "2 photos and 1 video". */
+function describe(list: CultureItem[]) {
+  const p = list.filter((i) => i.kind === 'photo').length;
+  const v = list.length - p;
+  if (p && v) return `${count(p, 'photo')} and ${count(v, 'video')}`;
+  return v ? count(v, 'video') : count(p, 'photo');
+}
+
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   loading: { marginTop: Spacing.xl },
+  adminRow: { flexDirection: 'row', gap: Spacing.sm },
+  grow: { flex: 1 },
+  tip: { paddingHorizontal: Spacing.xs, marginTop: -Spacing.sm },
   empty: { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.lg },
-  emptyIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.xs },
   center: { textAlign: 'center' },
   // Lets the chips run edge to edge past the screen's side padding.
   chipRow: { marginHorizontal: -Spacing.lg },
   chips: { gap: Spacing.sm, paddingHorizontal: Spacing.lg },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-  },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.pill },
   album: { gap: Spacing.sm },
+  barWrap: { position: 'absolute', left: Spacing.lg, right: Spacing.lg },
+  bar: { borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: Spacing.md, gap: Spacing.sm, overflow: 'hidden' },
+  barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
+  count: { flex: 1, textAlign: 'center', fontWeight: '600' },
+  barButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: Radius.pill },
+  disabled: { opacity: 0.4 },
+  input: { minHeight: 44, borderRadius: Radius.input, paddingHorizontal: Spacing.md, fontSize: 16 },
 });

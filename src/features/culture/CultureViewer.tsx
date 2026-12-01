@@ -105,22 +105,31 @@ function Body({ list, startIndex, onClose, onEdit, onDeleted }: Omit<Props, 'vis
             <Text variant="subheadline" style={styles.counter}>
               {list.length > 1 ? `${index + 1} of ${list.length}` : ''}
             </Text>
-            <View style={styles.actions}>
-              {onEdit && item ? <Round icon="edit" label="Edit details" onPress={() => onEdit(item)} /> : null}
-              {onEdit && item ? <Round icon="trash" label="Delete" onPress={remove} /> : null}
-            </View>
+            {/* Keeps the counter centred. */}
+            <View style={styles.spacer} />
           </View>
-          {item && (item.caption || item.album) ? (
-            <View style={[styles.bottom, { paddingBottom: insets.bottom + Spacing.lg }]} pointerEvents="none">
+          {item ? (
+            <View style={[styles.bottom, { paddingBottom: insets.bottom + Spacing.lg }]} pointerEvents="box-none">
               {item.caption ? (
                 <Text variant="body" style={styles.caption}>
                   {item.caption}
+                </Text>
+              ) : onEdit ? (
+                <Text variant="body" style={styles.noCaption}>
+                  No caption yet
                 </Text>
               ) : null}
               <Text variant="footnote" style={styles.album}>
                 {item.album}
                 {item.taken_on ? ` · ${formatDay(item.taken_on)}` : ''}
+                {item.published ? '' : ' · Hidden from the team'}
               </Text>
+              {onEdit ? (
+                <View style={styles.adminRow}>
+                  <Pill icon="edit" label={item.caption ? 'Edit caption' : 'Add caption'} onPress={() => onEdit(item)} />
+                  <Pill icon="trash" label="Delete" danger onPress={remove} />
+                </View>
+              ) : null}
             </View>
           ) : null}
           {Platform.OS === 'web' && list.length > 1 ? (
@@ -187,6 +196,18 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
   );
 }
 
+function Pill({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
+  const color = danger ? '#FF6B6B' : '#FFFFFF';
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} style={styles.pill}>
+      <Icon name={icon} size={15} color={color} />
+      <Text variant="subheadline" style={{ color, fontWeight: '600' }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 function Arrow({ side, onPress }: { side: 'left' | 'right'; onPress: () => void }) {
   return (
     <Pressable
@@ -221,19 +242,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   counter: { color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
-  actions: {
+  spacer: { width: 40 },
+  adminRow: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm },
+  pill: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-    minWidth: 40,
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.16)',
   },
+  noCaption: { color: 'rgba(255,255,255,0.55)', fontStyle: 'italic' },
   round: {
     width: 40,
     height: 40,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    // Dark with a light edge, so it reads on bright photos and on the black around them.
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.35)',
   },
   arrow: { position: 'absolute', top: '50%', marginTop: -20 },
   bottom: {

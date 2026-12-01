@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
@@ -10,6 +11,7 @@ import { confirmDelete, Field, Toggle } from '@/features/admin/form';
 import { type CultureItem, deleteItem, updateItem } from '@/features/culture/culture';
 import { useAuth } from '@/lib/AuthProvider';
 import { supabase } from '@/lib/supabase';
+import { Radius } from '@/theme/tokens';
 
 /** Admins change a photo's or video's caption, album and date, hide it, or delete it. */
 export default function EditCultureItemScreen() {
@@ -57,6 +59,7 @@ function Editor({ item }: { item: CultureItem }) {
   const [caption, setCaption] = useState(item.caption);
   const [date, setDate] = useState(item.taken_on ? toFormDate(item.taken_on) : '');
   const [published, setPublished] = useState(item.published);
+  const still = item.kind === 'photo' ? item.url : item.thumb_url;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,8 +90,9 @@ function Editor({ item }: { item: CultureItem }) {
 
   return (
     <Screen playerInset={false} keyboardShouldPersistTaps="handled">
+      {still ? <Image source={{ uri: still }} style={styles.preview} contentFit="contain" /> : null}
+      <Field label="Caption" value={caption} onChangeText={setCaption} multiline placeholder="What's happening here?" />
       <Field label="Album" value={album} onChangeText={setAlbum} autoCapitalize="words" hint="Type another album’s exact name to move it there." />
-      <Field label="Caption" value={caption} onChangeText={setCaption} multiline />
       <Field label="Date" value={date} onChangeText={setDate} placeholder="12/4/2026" />
       <Toggle label="Show to the team" hint="Turn off to hide it without deleting." value={published} onChange={setPublished} />
       {error ? (
@@ -102,4 +106,7 @@ function Editor({ item }: { item: CultureItem }) {
   );
 }
 
-const styles = StyleSheet.create({ center: { textAlign: 'center' } });
+const styles = StyleSheet.create({
+  center: { textAlign: 'center' },
+  preview: { width: '100%', aspectRatio: 4 / 3, borderRadius: Radius.lg, backgroundColor: '#000' },
+});
