@@ -18,18 +18,19 @@ import { useContent } from '@/data/content';
 import { registrationUrlOf } from '@/data/mock';
 import type { TeamEvent } from '@/data/types';
 import { openDocument } from '@/features/media/openDocument';
+import { KIND_ICON, KIND_LABEL } from '@/features/resources/kinds';
 import { useTheme } from '@/theme/ThemeProvider';
-import { Radius, Spacing } from '@/theme/tokens';
+import { Spacing } from '@/theme/tokens';
 
 export default function HomeScreen() {
-  const { colors } = useTheme();
   const router = useRouter();
   const { events, resources, welcome } = useContent();
 
   const upcoming = events.filter((e) => isUpcoming(e)).sort((a, b) => a.date.localeCompare(b.date));
   const nextEvent = upcoming[0];
   const nextGroupEval = upcoming.find((e) => e.type === 'group_evaluation');
-  const talks = resources.filter((r) => r.section === 'Onboarding Talks');
+  // Every resource an admin puts in the Quick Links section shows here too, in the same order.
+  const quickLinks = resources.filter((r) => r.section === 'Quick Links');
 
   return (
     <Screen tabRoot>
@@ -60,20 +61,21 @@ export default function HomeScreen() {
       {/* The guest link always rides with the next Group Evaluation, even when something else is sooner. */}
       {nextGroupEval && nextGroupEval.id !== nextEvent?.id ? <EventCard event={nextGroupEval} label="Next Group Evaluation" /> : null}
 
-      <SectionHeader title="Onboarding Talks" action="All resources" onAction={() => router.push('/resources')} />
-      {talks.map((t) => (
-        <ListRow
-          key={t.id}
-          title={t.title}
-          subtitle={t.speaker}
-          leading={
-            <View style={[styles.play, { backgroundColor: colors.brand }]}>
-              <Icon name="play" size={16} color={colors.onBrand} />
-            </View>
-          }
-          onPress={() => router.push(`/resources/${t.id}`, { withAnchor: true })}
-        />
-      ))}
+      {quickLinks.length ? (
+        <>
+          <SectionHeader title="Quick Links" action="All resources" onAction={() => router.push('/resources')} />
+          {quickLinks.map((r) => (
+            <ListRow
+              key={r.id}
+              icon={KIND_ICON[r.kind]}
+              title={r.title}
+              subtitle={r.speaker}
+              meta={KIND_LABEL[r.kind]}
+              onPress={() => router.push(`/resources/${r.id}`, { withAnchor: true })}
+            />
+          ))}
+        </>
+      ) : null}
     </Screen>
   );
 }
@@ -125,5 +127,4 @@ const styles = StyleSheet.create({
   cardTitle: { marginTop: Spacing.sm, marginBottom: Spacing.xs },
   cardAction: { marginTop: Spacing.md },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.xxs },
-  play: { width: 40, height: 40, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

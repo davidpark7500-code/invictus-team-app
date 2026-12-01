@@ -21,24 +21,27 @@ export type PhotosResult = { uploaded: string[]; failed: number; cancelled: bool
 const PHOTO_WIDTH = 1400;
 const MAX_PICK = 10;
 
+/** The profile page shows photos in a 4:3 frame, so the crop box matches it. */
+const CROP_ASPECT: [number, number] = [4, 3];
+
 /**
- * Pick one or more photos from the library (or files on a computer), shrink each to a
- * sensible size, upload them to the public "team-photos" bucket and return their
- * addresses. The profile itself only changes when the admin taps Save.
+ * Pick photos from the library (or files on a computer), shrink each to a sensible size,
+ * upload them to the public "team-photos" bucket and return their addresses. With `crop`,
+ * it's one photo at a time and the phone shows its crop-and-zoom screen first (the system
+ * only offers that for a single photo). The profile itself only changes when the admin taps Save.
  */
 export async function pickAndUploadPhotos(
   profileSlug: string,
   onProgress?: (done: number, total: number) => void,
+  { crop = false }: { crop?: boolean } = {},
 ): Promise<PhotosResult> {
   if (!supabase) return { uploaded: [], failed: 0, cancelled: false, error: 'Not connected to the server.' };
 
-  const picked = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsMultipleSelection: true,
-    selectionLimit: MAX_PICK,
-    orderedSelection: true,
-    quality: 1,
-  });
+  const picked = await ImagePicker.launchImageLibraryAsync(
+    crop
+      ? { mediaTypes: ['images'], allowsEditing: true, aspect: CROP_ASPECT, quality: 1 }
+      : { mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_PICK, orderedSelection: true, quality: 1 },
+  );
   if (picked.canceled || !picked.assets?.length) return { uploaded: [], failed: 0, cancelled: true };
 
   const uploaded: string[] = [];
