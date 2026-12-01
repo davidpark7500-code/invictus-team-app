@@ -1,19 +1,39 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useContent } from '@/data/content';
 import type { ResourceKind } from '@/data/types';
-import { deleteRow, loadResource, type ResourceRow, saveResource } from '@/features/admin/adminContent';
+import {
+  deleteRow,
+  loadResource,
+  pickAndUploadResourceImage,
+  removeResourceFile,
+  type ResourceRow,
+  saveResource,
+} from '@/features/admin/adminContent';
 import { Choices, confirmDelete, Field, Toggle } from '@/features/admin/form';
+import { isImageUrl } from '@/features/media/imageUrl';
 import { KIND_LABEL } from '@/features/resources/kinds';
 import { useAuth } from '@/lib/AuthProvider';
-import { Spacing } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { Radius, Spacing } from '@/theme/tokens';
 
-const KINDS = (['pdf', 'video', 'audio', 'link'] as ResourceKind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
+/**
+ * "Image" isn't a kind in the database: it's saved as a link (or a stored file), and the app
+ * shows any picture link as an image. It's a choice here so admins can upload one.
+ */
+type EditorKind = ResourceKind | 'image';
+const KINDS: { value: EditorKind; label: string }[] = [
+  { value: 'pdf', label: KIND_LABEL.pdf },
+  { value: 'image', label: 'Image' },
+  ...(['video', 'audio', 'link'] as ResourceKind[]).map((value) => ({ value, label: KIND_LABEL[value] })),
+];
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif|heic)$/i;
 const NEW_SECTION = '__new__';
 
 /** Admins add, change or delete a resource here. `id` is the resource's slug or id, or "new". */
@@ -65,7 +85,15 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
   const [title, setTitle] = useState(initial.title);
   const [section, setSection] = useState(initial.section);
   const [newSection, setNewSection] = useState('');
-  const [kind, setKind] = useState<ResourceKind>(initial.kind);
+  const { colors } = useTheme();
+  const startsAsImage = isImageUrl(initial.url) || IMAGE_FILE.test(initial.storage_path ?? '');
+  const [kind, setKind] = useState<EditorKind>(startsAsImage ? 'image' : initial.kind);
+  // A picture uploaded on this screen (saved to the resource when you tap Save).
+  const [upload, setUpload] = useState<{ path: string; previewUri: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  // What the resource shows now: the stored file's signed link, or its link.
+  const currentUrl = resources.find((r) => r.id === initial.id)?.url;
+  const preview = upload?.previewUri ?? (startsAsImage ? currentUrl : undefined);
   const [url, setUrl] = useState(initial.url ?? '');
   const [speaker, setSpeaker] = useState(initial.speaker ?? '');
   const [published, setPublished] = useState(initial.published);
@@ -80,17 +108,17 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
     if (!sectionName) return setMessage('Name the new section.');
     const link = url.trim();
     if (link && !/^https?:\/\//i.test(link)) return setMessage('Links start with https://');
-    if (!link && !hasFile) return setMessage('Add the link people open.');
+    if (!link && !hasFile && !upload) return setMessage(kind === 'image' ? 'Choose an image, or paste a link to one.' : 'Add the link people open.');
 
     setBusy(true);
     const error = await saveResource({
       id: initial.id,
       title: title.trim(),
       section: sectionName,
-      kind,
-      url: link || null,
-      // A pasted link replaces a file stored in the app.
-      storage_path: link ? null : initial.storage_path,
+      kind: kind === 'image' ? 'link' : kind,
+      // A new upload wins; otherwise a pasted link replaces a file stored in the app.
+      url: upload ? null : link || null,
+      storage_path: upload ? upload.path : link ? null : initial.storage_path,
       speaker: speaker.trim() || null,
       published,
     });
@@ -98,6 +126,8 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
       setBusy(false);
       return setMessage(error);
     }
+    // The old stored file is no longer used once it's been replaced.
+    if (initial.storage_path && (upload || link)) removeResourceFile(initial.storage_path);
     await refresh();
     setBusy(false);
     if (isNew) router.replace('/resources');
@@ -135,8 +165,36 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
         </Text>
       ) : null}
       <Choices label="Type" options={KINDS} value={kind} onChange={setKind} />
+      {kind === 'image' ? (
+        <View style={styles.imageBlock}>
+          {preview ? (
+            <Image source={{ uri: preview }} style={[styles.preview, { backgroundColor: colors.fill }]} contentFit="contain" transition={150} />
+          ) : null}
+          <Button
+            label={uploading ? 'Uploading…' : preview ? 'Replace image' : 'Choose image'}
+            icon="photo"
+            variant="glass"
+            loading={uploading}
+            disabled={busy || uploading}
+            onPress={async () => {
+              setMessage(null);
+              setUploading(true);
+              const result = await pickAndUploadResourceImage();
+              setUploading(false);
+              if (result.error) return setMessage(result.error);
+              if (result.path && result.previewUri) {
+                setUpload({ path: result.path, previewUri: result.previewUri });
+                setUrl('');
+              }
+            }}
+          />
+          <Text variant="caption" color="textTertiary" style={styles.note}>
+            {upload ? 'Uploaded. Tap Save to use it.' : 'Opens fitted to the screen; people pinch to zoom. Only signed-in team members can see it.'}
+          </Text>
+        </View>
+      ) : null}
       <Field
-        label="Link"
+        label={kind === 'image' ? 'Or an image link' : 'Link'}
         value={url}
         onChangeText={setUrl}
         placeholder={hasFile ? 'Uses the file stored in the app' : 'https://'}
@@ -176,4 +234,6 @@ const styles = StyleSheet.create({
   content: { paddingTop: Spacing.lg },
   center: { textAlign: 'center' },
   note: { paddingHorizontal: Spacing.xs, marginTop: -Spacing.sm },
+  imageBlock: { gap: Spacing.md },
+  preview: { width: '100%', height: 220, borderRadius: Radius.lg },
 });

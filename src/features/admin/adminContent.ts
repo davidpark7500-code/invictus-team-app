@@ -1,3 +1,6 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
+
 import type { EventType, ResourceKind } from '@/data/types';
 import { supabase } from '@/lib/supabase';
 
@@ -139,4 +142,54 @@ export function parseFormTime(text: string, ymd: string): string | null | undefi
   if (half === 'a' && hour === 12) hour = 0;
   const [y, mo, d] = ymd.split('-').map(Number);
   return new Date(y, mo - 1, d, hour, minute).toISOString();
+}
+
+// ---------------------------------------------------------------- resource images
+
+/** Sharp enough to read small type on a schedule graphic when zoomed in. */
+const RESOURCE_IMAGE_MAX_WIDTH = 2400;
+
+export type ResourceImageResult = { path?: string; previewUri?: string; cancelled?: boolean; error?: string };
+
+/**
+ * Pick one picture (a schedule graphic, a flyer) and upload it to the private "resources"
+ * bucket, which only signed-in team members can read. Returns its storage path; the resource
+ * points at it through `storage_path`, like a stored PDF. PNGs stay PNG so text stays crisp.
+ */
+export async function pickAndUploadResourceImage(): Promise<ResourceImageResult> {
+  if (!supabase) return { error: 'Not connected to the server.' };
+  const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+  if (picked.canceled || !picked.assets?.[0]) return { cancelled: true };
+  const asset = picked.assets[0];
+  try {
+    const png = (asset.mimeType ?? asset.fileName ?? asset.uri).toLowerCase().includes('png');
+    let edit = ImageManipulator.manipulate(asset.uri);
+    if (asset.width > RESOURCE_IMAGE_MAX_WIDTH) edit = edit.resize({ width: RESOURCE_IMAGE_MAX_WIDTH });
+    const rendered = await edit.renderAsync();
+    const saved = await rendered.saveAsync({ compress: 0.9, format: png ? SaveFormat.PNG : SaveFormat.JPEG, base64: true });
+    if (!saved.base64) return { error: 'That image couldn’t be read. Try another one.' };
+    const path = `images/${Date.now()}.${png ? 'png' : 'jpg'}`;
+    const { error } = await supabase.storage
+      .from('resources')
+      .upload(path, base64ToBytes(saved.base64), { contentType: png ? 'image/png' : 'image/jpeg', upsert: false });
+    if (error) return { error: error.message };
+    return { path, previewUri: saved.uri };
+  } catch {
+    return { error: 'That image couldn’t be uploaded. Try again.' };
+  }
+}
+
+/** Best effort: remove a replaced file from the private bucket. */
+export function removeResourceFile(path: string) {
+  supabase?.storage
+    .from('resources')
+    .remove([path])
+    .catch(() => {});
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
