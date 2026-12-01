@@ -21,8 +21,8 @@ export type PhotosResult = { uploaded: string[]; failed: number; cancelled: bool
 const PHOTO_WIDTH = 1400;
 const MAX_PICK = 10;
 
-/** The profile page shows photos in a 4:3 frame, so the crop box matches it. */
-const CROP_ASPECT: [number, number] = [4, 3];
+/** Square, matching the profile page's photo frame (iPhone's crop screen is always square). */
+const CROP_ASPECT: [number, number] = [1, 1];
 
 /**
  * Pick photos from the library (or files on a computer), shrink each to a sensible size,

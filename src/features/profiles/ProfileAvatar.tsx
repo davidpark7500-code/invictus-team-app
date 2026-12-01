@@ -10,7 +10,7 @@ export function ProfileAvatar({ profile, size = 56 }: { profile: Profile; size?:
   const { colors } = useTheme();
   const style = { width: size, height: size, borderRadius: size / 2 };
   if (profile.photoUrl) {
-    return <Image source={{ uri: profile.photoUrl }} style={style} contentFit="cover" accessibilityLabel={displayName(profile)} />;
+    return <Image source={{ uri: profile.photoUrl }} style={style} contentFit="cover" contentPosition="top" accessibilityLabel={displayName(profile)} />;
   }
   return (
     <View style={[styles.initials, style, { backgroundColor: colors.brandSoft }]}>

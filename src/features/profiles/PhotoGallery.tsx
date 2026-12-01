@@ -50,6 +50,8 @@ export function PhotoGallery({ photos, name }: Props) {
                 source={{ uri: item }}
                 style={{ width, height }}
                 contentFit="cover"
+                // Taller photos lose their bottom, not the top of everyone's heads.
+                contentPosition="top"
                 transition={200}
                 accessibilityLabel={`${name}, photo ${i + 1} of ${photos.length}`}
               />
@@ -93,7 +95,8 @@ function Arrow({ side, onPress }: { side: 'left' | 'right'; onPress: () => void 
 
 const styles = StyleSheet.create({
   wrap: { gap: Spacing.sm },
-  frame: { width: '100%', aspectRatio: 4 / 3, borderRadius: Radius.lg, overflow: 'hidden' },
+  // Square, like the crop screen, so a photo cropped in the app shows exactly as cropped.
+  frame: { width: '100%', aspectRatio: 1, borderRadius: Radius.lg, overflow: 'hidden' },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   dotOn: { width: 18 },
