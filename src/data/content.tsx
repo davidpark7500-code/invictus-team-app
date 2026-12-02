@@ -19,6 +19,8 @@ import type { EventType, Profile, Resource, ResourceKind, TeamEvent } from './ty
  */
 export type Content = {
   resources: Resource[];
+  /** Resources tab sections in order, including pinned ones that are still empty. */
+  resourceSections?: string[];
   events: TeamEvent[];
   profiles: Profile[];
   /** Home welcome card, one string per paragraph. */
@@ -38,7 +40,26 @@ const SIGNED_URL_SECONDS = 60 * 60 * 24;
  * Resources tab section order until an admin reorders them (app_text "resource_sections",
  * one name per line). Unknown sections go last, in the order they appear.
  */
-export const DEFAULT_SECTION_ORDER = ['Quick Links', 'Onboarding Talks', 'CNA Resources', 'Onboarding'];
+export const DEFAULT_SECTION_ORDER = ['Quick Links', 'Onboarding Talks', 'Videos', 'CNA Resources', 'Onboarding'];
+/** Sections that exist even with nothing in them yet (so admins and editors can add to them). */
+export const PINNED_SECTIONS = ['Quick Links', 'Videos'];
+
+/**
+ * Resources tab sections in order: the saved (or default) order, keeping pinned sections even
+ * when empty, then any section that's in the data but not in the order. A pinned section missing
+ * from an older saved order goes where the default order puts it.
+ */
+export function orderSections(order: string[], present: string[]): string[] {
+  const names = order.filter((s) => present.includes(s) || PINNED_SECTIONS.includes(s));
+  for (const pinned of PINNED_SECTIONS) {
+    if (names.includes(pinned)) continue;
+    const before = DEFAULT_SECTION_ORDER.slice(0, DEFAULT_SECTION_ORDER.indexOf(pinned))
+      .reverse()
+      .find((s) => names.includes(s));
+    names.splice(before ? names.indexOf(before) + 1 : 0, 0, pinned);
+  }
+  return [...names, ...present.filter((s) => !names.includes(s))];
+}
 export const SECTION_ORDER_KEY = 'resource_sections';
 
 /** The saved section order, or the default when none is saved. */
@@ -188,6 +209,8 @@ async function loadContent(): Promise<Content> {
       durationSec: r.duration_sec ?? undefined,
     }));
 
+  const resourceSections = orderSections(sectionOrder, [...new Set(resources.map((r) => r.section))]);
+
   const events = ((ev.data ?? []) as EventRow[]).map<TeamEvent>((e) => ({
     id: e.slug ?? e.id,
     title: e.title,
@@ -224,7 +247,7 @@ async function loadContent(): Promise<Content> {
         .filter(Boolean)
     : BUILT_IN.welcome;
 
-  return { resources, events, profiles, welcome };
+  return { resources, resourceSections, events, profiles, welcome };
 }
 
 /** Short-lived links for files in the private "resources" bucket, keyed by path. */

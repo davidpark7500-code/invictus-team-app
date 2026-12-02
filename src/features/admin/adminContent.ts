@@ -1,7 +1,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
-import { parseSectionOrder, SECTION_ORDER_KEY } from '@/data/content';
+import { orderSections, parseSectionOrder, SECTION_ORDER_KEY } from '@/data/content';
 import type { EventType, ResourceKind } from '@/data/types';
 import { supabase } from '@/lib/supabase';
 
@@ -105,13 +105,8 @@ export async function loadResourceOrder(): Promise<OrderSection[] | string> {
   if (res.error) return res.error.message;
   const rows = (res.data ?? []) as OrderItem[];
   const saved = parseSectionOrder((txt.data as { value: string } | null)?.value);
-  const present = [...new Set(rows.map((r) => r.section))];
-  // Saved order first (only sections that still exist, plus Quick Links, which always shows), then any new ones.
-  const names = [
-    ...saved.filter((s) => present.includes(s) || s === QUICK_LINKS),
-    ...present.filter((s) => !saved.includes(s)),
-  ];
-  if (!names.includes(QUICK_LINKS)) names.unshift(QUICK_LINKS);
+  // Saved order first (sections that still exist, plus pinned ones like Quick Links and Videos), then any new ones.
+  const names = orderSections(saved, [...new Set(rows.map((r) => r.section))]);
   return names.map((name) => ({ name, items: rows.filter((r) => r.section === name) }));
 }
 
@@ -136,7 +131,13 @@ export async function saveResourceOrder(sections: OrderSection[], savedSectionNa
   for (const section of sections) {
     section.items.forEach((item, i) => {
       if (item.sort_order !== i + 1) {
-        writes.push(db.from('resources').update({ sort_order: i + 1 }).eq('id', item.id).select('id'));
+        writes.push(
+          db
+            .from('resources')
+            .update({ sort_order: i + 1 })
+            .eq('id', item.id)
+            .select('id'),
+        );
       }
     });
   }
@@ -146,8 +147,6 @@ export async function saveResourceOrder(sections: OrderSection[], savedSectionNa
   if (results.some((r) => !r.data?.length)) return 'Only admins can change the order.';
   return null;
 }
-
-const QUICK_LINKS = 'Quick Links';
 
 export async function deleteRow(table: 'events' | 'resources', id: string): Promise<string | null> {
   if (!supabase) return 'Not connected to the server.';
