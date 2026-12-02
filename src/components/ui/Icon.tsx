@@ -59,6 +59,7 @@ export const icons = {
   cup: { ios: 'trophy.fill', md: 'trophy' },
   external: { ios: 'arrow.up.right', md: 'open_in_new' },
   reorder: { ios: 'arrow.up.arrow.down', md: 'swap_vert' },
+  feedback: { ios: 'text.bubble.fill', md: 'feedback' },
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -64,10 +64,8 @@ function RootNavigator() {
               contentStyle: { backgroundColor: colors.backgroundElevated },
             }}
           />
-          <Stack.Screen
-            name="add-photo"
-            options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }}
-          />
+          <Stack.Screen name="feedback" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }} />
+          <Stack.Screen name="add-photo" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" />

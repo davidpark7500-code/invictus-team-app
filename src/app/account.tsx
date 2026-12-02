@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { Glass, GlassGroup } from '@/components/glass/Glass';
@@ -12,6 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { DeleteAccount } from '@/features/account/DeleteAccount';
 import { EditNameSheet } from '@/features/account/EditNameSheet';
+import { countNewFeedback } from '@/features/account/feedback';
 import { useSquareCrop } from '@/components/media/SquareCropper';
 import { MyAvatar } from '@/features/account/MyAvatar';
 import { chooseProfilePhoto, removeProfilePhoto } from '@/features/account/profilePhoto';
@@ -40,6 +41,18 @@ export default function AccountScreen() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [cropper, cropSquare] = useSquareCrop();
+  // Admins: how much feedback is waiting.
+  const [newFeedback, setNewFeedback] = useState(0);
+  useEffect(() => {
+    if (role !== 'admin') return;
+    let cancelled = false;
+    countNewFeedback()
+      .then((n) => !cancelled && setNewFeedback(n))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
 
   const changePhoto = async () => {
     if (!session) return;
@@ -103,6 +116,27 @@ export default function AccountScreen() {
       <Card>
         <NotificationSettings />
       </Card>
+
+      {!demoMode ? (
+        <>
+          <Text variant="footnote" color="textSecondary" style={styles.label}>
+            FEEDBACK
+          </Text>
+          <Card>
+            <View style={styles.editName}>
+              <Text variant="subheadline" color="textSecondary">
+                Got an idea, or found something that isn’t working? Tell us.
+              </Text>
+              <Button label="Send feedback or an idea" icon="feedback" variant="glass" onPress={() => router.push('/feedback')} />
+              {role === 'admin' && newFeedback ? (
+                <Text variant="caption" color="brandText">
+                  {newFeedback} new from the team: open it to read them.
+                </Text>
+              ) : null}
+            </View>
+          </Card>
+        </>
+      ) : null}
 
       <Text variant="footnote" color="textSecondary" style={styles.label}>
         APPEARANCE
