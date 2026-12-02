@@ -1,7 +1,7 @@
 // Supabase Edge Function: push a notification when a new event or resource is published,
-// or tell the admins a member sent a photo to Invictus Culture.
-// Called by database triggers (migrations 0007, 0023) with { table: 'events' | 'resources' |
-// 'culture_items', id }.
+// or tell the admins a member sent a photo to Invictus Culture or sent feedback.
+// Called by database triggers (migrations 0007, 0023, 0025) with { table: 'events' | 'resources' |
+// 'culture_items' | 'feedback', id }.
 //
 // - notifies everyone who opted in (profiles.notify_events / notify_resources)
 // - sends at most once per item (claims notified_at atomically)
@@ -26,6 +26,7 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => null);
   if (body?.table === 'culture_items' && body?.id) return Response.json(await submissionAlert(db, body.id as string));
+  if (body?.table === 'feedback' && body?.id) return Response.json(await feedbackAlert(db, body.id as string));
   const table = body?.table as Kind | undefined;
   const id = body?.id as string | undefined;
   if ((table !== 'events' && table !== 'resources') || !id) {
@@ -80,6 +81,23 @@ async function submissionAlert(db: SupabaseClient, id: string) {
     db,
     (admins ?? []).map((a) => a.id as string),
     { title: 'Invictus Culture', body: `${name} sent photos for “${item.album}”. Tap to review.`, url: '/culture' },
+  );
+}
+
+/** Someone sent feedback (Account > Feedback & ideas): tell the admins, with the start of it. */
+async function feedbackAlert(db: SupabaseClient, id: string) {
+  const { data: item } = await db.from('feedback').select('user_id, kind, message').eq('id', id).maybeSingle();
+  if (!item) return { skipped: 'not found' };
+  const [{ data: sender }, { data: admins }] = await Promise.all([
+    db.from('profiles').select('full_name').eq('id', item.user_id).maybeSingle(),
+    db.from('profiles').select('id').eq('role', 'admin'),
+  ]);
+  const what = item.kind === 'problem' ? 'Problem reported' : item.kind === 'idea' ? 'New idea' : 'New feedback';
+  const text = String(item.message).replace(/\s+/g, ' ').trim();
+  return sendPush(
+    db,
+    (admins ?? []).map((a) => a.id as string).filter((a) => a !== item.user_id),
+    { title: `${what} from ${sender?.full_name ?? 'a teammate'}`, body: text.length > 140 ? `${text.slice(0, 137)}…` : text, url: '/feedback' },
   );
 }
 
