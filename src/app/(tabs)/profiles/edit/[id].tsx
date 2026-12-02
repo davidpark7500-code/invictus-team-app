@@ -15,7 +15,6 @@ import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
 
-
 /**
  * Admins edit a team profile here: photo, names, pin and bio. Saved changes go
  * to the database, and everyone sees them the next time they open the app.
@@ -67,15 +66,14 @@ function Editor({ profile }: { profile: Profile }) {
   const addPhotos = async (crop: boolean) => {
     setMessage(null);
     setUploading('Uploading…');
-    const result = await pickAndUploadPhotos(
-      profile.id,
-      (done, total) => setUploading(`Uploading ${Math.min(done + 1, total)} of ${total}…`),
-      { crop },
-    );
+    const result = await pickAndUploadPhotos(profile.id, (done, total) => setUploading(`Uploading ${Math.min(done + 1, total)} of ${total}…`), {
+      crop,
+    });
     setUploading(null);
-    if (result.error) setMessage(result.error);
+    if (result.error && !result.failed) setMessage(result.error);
     if (result.uploaded.length) setEdits((e) => ({ ...e, photos: [...e.photos, ...result.uploaded] }));
-    if (result.failed) setMessage(`${result.failed} photo${result.failed > 1 ? 's' : ''} couldn\u2019t be added. Try those again.`);
+    if (result.failed)
+      setMessage(`${result.failed} photo${result.failed > 1 ? 's' : ''} couldn\u2019t be added. ${result.error ?? 'Try those again.'}`);
   };
   const move = (from: number, to: number) => {
     const next = edits.photos.slice();
@@ -105,7 +103,12 @@ function Editor({ profile }: { profile: Profile }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Remove photo ${i + 1}`}
                 hitSlop={6}
-                onPress={() => set('photos', edits.photos.filter((_, j) => j !== i))}
+                onPress={() =>
+                  set(
+                    'photos',
+                    edits.photos.filter((_, j) => j !== i),
+                  )
+                }
                 style={styles.remove}>
                 <Icon name="close" size={12} color="#FFFFFF" />
               </Pressable>
@@ -126,17 +129,14 @@ function Editor({ profile }: { profile: Profile }) {
           ))}
         </ScrollView>
       ) : null}
-      <Button
-        label={uploading ?? 'Add a photo'}
-        icon="photo"
-        variant="glass"
-        loading={!!uploading}
-        onPress={() => addPhotos(true)}
-      />
+      <Button label={uploading ?? 'Add a photo'} icon="photo" variant="glass" loading={!!uploading} onPress={() => addPhotos(true)} />
       {/* The crop screen only works one photo at a time; this skips it for a batch. */}
       <Pressable accessibilityRole="button" disabled={!!uploading} onPress={() => addPhotos(false)} hitSlop={8}>
         <Text variant="footnote" color="textSecondary" style={styles.center}>
-          You can crop and zoom each photo before it’s added, then tap Save at the bottom. Adding several at once? <Text variant="footnote" color="brandText">Pick several (no cropping)</Text>
+          You can crop and zoom each photo before it’s added, then tap Save at the bottom. Adding several at once?{' '}
+          <Text variant="footnote" color="brandText">
+            Pick several (no cropping)
+          </Text>
         </Text>
       </Pressable>
 
@@ -227,7 +227,6 @@ function Label({ text }: { text: string }) {
     </Text>
   );
 }
-
 
 const styles = StyleSheet.create({
   content: { paddingTop: Spacing.lg },

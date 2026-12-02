@@ -46,31 +46,46 @@ export async function pickAndUploadPhotos(
 
   const uploaded: string[] = [];
   let failed = 0;
+  let reason: string | undefined;
   for (const [i, asset] of picked.assets.entries()) {
     onProgress?.(i, picked.assets.length);
-    const url = await uploadOne(profileSlug, asset.uri, i);
-    if (url) uploaded.push(url);
-    else failed++;
+    const result = await uploadOne(profileSlug, asset, i);
+    if ('url' in result) uploaded.push(result.url);
+    else {
+      failed++;
+      reason ??= result.reason;
+    }
   }
   onProgress?.(picked.assets.length, picked.assets.length);
-  return { uploaded, failed, cancelled: false };
+  return { uploaded, failed, cancelled: false, error: failed ? reason : undefined };
 }
 
-async function uploadOne(profileSlug: string, uri: string, n: number): Promise<string | null> {
+type Upload = { url: string } | { reason: string };
+
+async function uploadOne(profileSlug: string, asset: ImagePicker.ImagePickerAsset, n: number): Promise<Upload> {
+  // A new name per upload, so phones never show a cached older photo.
+  const path = `${profileSlug}/${Date.now()}-${n}.jpg`;
+  let bytes: Uint8Array | null = null;
+  let resizeError = '';
   try {
-    const rendered = await ImageManipulator.manipulate(uri).resize({ width: PHOTO_WIDTH }).renderAsync();
+    // Small photos (screenshots, saved images) don't need shrinking; only ever scale down.
+    const width = asset.width && asset.width < PHOTO_WIDTH ? asset.width : PHOTO_WIDTH;
+    const rendered = await ImageManipulator.manipulate(asset.uri).resize({ width }).renderAsync();
     const saved = await rendered.saveAsync({ compress: 0.82, format: SaveFormat.JPEG, base64: true });
-    if (!saved.base64) return null;
-    // A new name per upload, so phones never show a cached older photo.
-    const path = `${profileSlug}/${Date.now()}-${n}.jpg`;
-    const { error } = await supabase!.storage
-      .from('team-photos')
-      .upload(path, base64ToBytes(saved.base64), { contentType: 'image/jpeg', upsert: false });
-    if (error) return null;
-    return supabase!.storage.from('team-photos').getPublicUrl(path).data.publicUrl;
-  } catch {
-    return null;
+    if (saved.base64) bytes = base64ToBytes(saved.base64);
+  } catch (e) {
+    resizeError = e instanceof Error ? e.message : String(e);
   }
+  // Couldn't shrink it (some photo formats): send the file as it is when it's already a JPEG.
+  if (!bytes && /jpe?g/i.test(asset.mimeType ?? asset.fileName ?? asset.uri)) {
+    try {
+      bytes = new Uint8Array(await (await fetch(asset.uri)).arrayBuffer());
+    } catch {}
+  }
+  if (!bytes) return { reason: `Couldn\u2019t read that photo${resizeError ? ` (${resizeError})` : ''}. Try another copy, or a screenshot of it.` };
+  const { error } = await supabase!.storage.from('team-photos').upload(path, bytes, { contentType: 'image/jpeg', upsert: false });
+  if (error) return { reason: `Upload failed: ${error.message}` };
+  return { url: supabase!.storage.from('team-photos').getPublicUrl(path).data.publicUrl };
 }
 
 /** Save an admin's changes to a team profile. Everyone sees them the next time they open the app. */
