@@ -13,6 +13,7 @@ import { Text } from '@/components/ui/Text';
 import { confirmDelete, confirmDestructive } from '@/features/admin/form';
 import { type CultureItem, deleteItem, deleteItems, groupAlbums, renameAlbum, setCaptions, setHeart, useCulture } from '@/features/culture/culture';
 import { CultureFeed, type Rect } from '@/features/culture/CultureFeed';
+import { ReviewCard } from '@/features/culture/ReviewCard';
 import { Shimmer } from '@/components/motion/Shimmer';
 import { CultureViewer } from '@/features/culture/CultureViewer';
 import { useAuth } from '@/lib/AuthProvider';
@@ -29,7 +30,10 @@ export default function CultureScreen() {
   const { colors } = useTheme();
   const { role } = useAuth();
   const isAdmin = role === 'admin';
-  const { items, error, refreshing, refresh, reload } = useCulture();
+  const { items: all, error, refreshing, refresh, reload } = useCulture();
+  // Members' photos waiting for an admin stay out of the feed (admins review them below).
+  const items = useMemo(() => all?.filter((i) => !i.pending) ?? null, [all]);
+  const waiting = useMemo(() => (isAdmin ? (all ?? []).filter((i) => i.pending) : []), [all, isAdmin]);
   const [filter, setFilter] = useState(ALL);
   const [open, setOpen] = useState<{ list: CultureItem[]; index: number; from?: Rect } | null>(null);
   const { session } = useAuth();
@@ -109,6 +113,15 @@ export default function CultureScreen() {
             {items?.length ? <Button label="Select" variant="glass" onPress={() => startSelecting()} /> : null}
           </View>
         ) : null}
+        {!isAdmin ? (
+          <Button
+            label="Share your photos"
+            icon="photo"
+            variant="glass"
+            onPress={() => router.push(filter === ALL ? '/culture/submit' : `/culture/submit?album=${encodeURIComponent(filter)}`)}
+          />
+        ) : null}
+        {waiting.length && !selecting ? <ReviewCard items={waiting} onChanged={reload} /> : null}
         {isAdmin && !selecting && items?.length ? (
           <Text variant="caption" color="textTertiary" style={styles.tip}>
             Each post has Edit caption and Delete. Tap Select to caption or delete several at once.

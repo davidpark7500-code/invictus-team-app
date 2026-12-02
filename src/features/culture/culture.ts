@@ -25,6 +25,9 @@ export type CultureItem = {
   height: number | null;
   taken_on: string | null;
   published: boolean;
+  /** A member sent it and it's waiting for an admin (migration 0023). */
+  pending?: boolean;
+  created_by?: string | null;
   created_at: string;
   /** Who gave it a heart. */
   hearts?: string[];
@@ -306,6 +309,63 @@ async function putBytes(path: string, bytes: Uint8Array, contentType: string): P
   const { error } = await supabase!.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
   if (error) throw error;
   return supabase!.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// ------------------------------------------------------------------ members: sending photos
+
+const MAX_SUBMIT = 10;
+
+/**
+ * A member sends photos for an album. They wait, unpublished, until an admin approves them
+ * (Culture screen, "Waiting for review"); the admins get a notification (notify-content).
+ */
+export async function submitPhotos(
+  meta: { album: string; caption: string },
+  onProgress?: (done: number, total: number) => void,
+): Promise<UploadResult> {
+  if (!supabase) return { added: 0, failed: 0, error: 'Not connected to the server.' };
+  const userId = (await supabase.auth.getUser()).data.user?.id;
+  if (!userId) return { added: 0, failed: 0, error: 'Please sign in again.' };
+  let picked: ImagePicker.ImagePickerResult;
+  try {
+    picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_SUBMIT,
+      orderedSelection: true,
+      quality: 1,
+    });
+  } catch {
+    return { added: 0, failed: 0, error: 'Couldn\u2019t open your photos. Try again.' };
+  }
+  if (picked.canceled || !picked.assets?.length) return { added: 0, failed: 0, cancelled: true };
+
+  const total = picked.assets.length;
+  let added = 0;
+  let failed = 0;
+  for (const [i, asset] of picked.assets.entries()) {
+    onProgress?.(i, total);
+    try {
+      const row = await uploadPhoto(asset.uri, `submissions/${userId}/${Date.now()}-${i}.jpg`);
+      const { error } = await supabase
+        .from('culture_items')
+        .insert({ ...row, ...meta, taken_on: null, pending: true, published: false, created_by: userId });
+      if (error) throw error;
+      added++;
+    } catch {
+      failed++;
+    }
+  }
+  onProgress?.(total, total);
+  return { added, failed };
+}
+
+/** Admins: publish members' photos. */
+export async function approveItems(ids: string[]): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { data, error } = await supabase.from('culture_items').update({ pending: false, published: true }).in('id', ids).select('id');
+  if (error) return error.message;
+  return data?.length ? null : 'Only admins can approve photos.';
 }
 
 // ------------------------------------------------------------------ admin: changing

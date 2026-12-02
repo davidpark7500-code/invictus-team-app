@@ -16,6 +16,7 @@ export default function HomeStack() {
       />
       <Stack.Screen name="culture/index" options={{ title: 'Invictus Culture' }} />
       <Stack.Screen name="culture/add" options={{ title: 'Add to Culture', headerLargeTitle: false }} />
+      <Stack.Screen name="culture/submit" options={{ title: 'Share your photos', headerLargeTitle: false }} />
       <Stack.Screen name="culture/edit/[id]" options={{ title: 'Edit caption', headerLargeTitle: false }} />
     </Stack>
   );

@@ -1,5 +1,7 @@
-// Supabase Edge Function: push a notification when a new event or resource is published.
-// Called by database triggers (migration 0007) with { table: 'events' | 'resources', id }.
+// Supabase Edge Function: push a notification when a new event or resource is published,
+// or tell the admins a member sent a photo to Invictus Culture.
+// Called by database triggers (migrations 0007, 0023) with { table: 'events' | 'resources' |
+// 'culture_items', id }.
 //
 // - notifies everyone who opted in (profiles.notify_events / notify_resources)
 // - sends at most once per item (claims notified_at atomically)
@@ -8,7 +10,7 @@
 // The caller proves itself with the shared secret in "x-notify-secret", checked by
 // public.notify_secret_ok() (service role only). SUPABASE_URL and
 // SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { sendPush } from '../_shared/push.ts';
 
@@ -23,6 +25,7 @@ Deno.serve(async (req) => {
   if (ok !== true) return new Response('forbidden', { status: 403 });
 
   const body = await req.json().catch(() => null);
+  if (body?.table === 'culture_items' && body?.id) return Response.json(await submissionAlert(db, body.id as string));
   const table = body?.table as Kind | undefined;
   const id = body?.id as string | undefined;
   if ((table !== 'events' && table !== 'resources') || !id) {
@@ -50,6 +53,35 @@ Deno.serve(async (req) => {
       : { title: 'New in Resources', body: item.title as string, url: `/resources/${slug}` };
   return Response.json(await sendPush(db, ids, message));
 });
+
+/**
+ * A member sent a photo for review. One alert per person per few minutes, so sending eight
+ * photos at once is one notification.
+ */
+async function submissionAlert(db: SupabaseClient, id: string) {
+  const { data: item } = await db.from('culture_items').select('id, album, created_by, created_at, pending').eq('id', id).maybeSingle();
+  if (!item?.pending || !item.created_by) return { skipped: 'not pending' };
+  const since = new Date(new Date(item.created_at).getTime() - 10 * 60 * 1000).toISOString();
+  const { count } = await db
+    .from('culture_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('created_by', item.created_by)
+    .eq('pending', true)
+    .gte('created_at', since)
+    .lt('created_at', item.created_at);
+  if (count) return { skipped: 'already told the admins about this batch' };
+
+  const [{ data: sender }, { data: admins }] = await Promise.all([
+    db.from('profiles').select('full_name').eq('id', item.created_by).maybeSingle(),
+    db.from('profiles').select('id').eq('role', 'admin'),
+  ]);
+  const name = sender?.full_name ?? 'A teammate';
+  return sendPush(
+    db,
+    (admins ?? []).map((a) => a.id as string),
+    { title: 'Invictus Culture', body: `${name} sent photos for “${item.album}”. Tap to review.`, url: '/culture' },
+  );
+}
 
 /** "Fri, Dec 4" from "2026-12-04". */
 function formatDay(date: string) {
