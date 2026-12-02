@@ -62,7 +62,7 @@ export default function ResourcesScreen() {
         <View key={section} style={styles.group}>
           <SectionHeader
             title={section}
-            action={role === 'admin' ? 'Add' : undefined}
+            action={role === 'admin' || role === 'editor' ? 'Add' : undefined}
             onAction={() => router.push(`/resources/edit/new?section=${encodeURIComponent(section)}`)}
           />
           {withCulture ? <CultureLinkRow /> : null}

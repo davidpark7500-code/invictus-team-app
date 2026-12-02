@@ -24,7 +24,7 @@ export function useResourceRow() {
     if (!opensDirectly(r)) return { onPress: details };
     return {
       onPress: () => openInBrowser(r.url),
-      onLongPress: role === 'admin' ? details : undefined,
+      onLongPress: role === 'admin' || role === 'editor' ? details : undefined,
       trailing: <Icon name="external" size={14} color={colors.textTertiary} />,
     };
   };

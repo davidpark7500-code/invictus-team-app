@@ -10,7 +10,8 @@ import { supabase, supabaseConfigured } from './supabase';
  */
 export type SignUpInput = { fullName: string; email: string; password: string; teamCode: string };
 
-export type Role = 'member' | 'admin';
+/** Editors add and change events and resources, but an admin approves each change (migration 0026). */
+export type Role = 'member' | 'editor' | 'admin';
 
 type AuthContextValue = {
   session: Session | null;
@@ -65,7 +66,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .eq('id', userId)
       .single()
       .then(({ data }) =>
-        setLoaded({ userId, role: data?.role === 'admin' ? 'admin' : 'member', photoUrl: (data?.photo_url as string | null) ?? null }),
+        setLoaded({
+          userId,
+          role: data?.role === 'admin' || data?.role === 'editor' ? data.role : 'member',
+          photoUrl: (data?.photo_url as string | null) ?? null,
+        }),
       );
   }, [session?.user.id]);
 

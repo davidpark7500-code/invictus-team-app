@@ -74,7 +74,7 @@ export default function EventDetailScreen() {
           </>
         )}
       </View>
-      {role === 'admin' ? (
+      {role === 'admin' || role === 'editor' ? (
         <Button label="Edit event" icon="edit" variant="glass" onPress={() => router.push(`/events/edit/${event.id}`)} />
       ) : null}
       {event.startsAt ? (

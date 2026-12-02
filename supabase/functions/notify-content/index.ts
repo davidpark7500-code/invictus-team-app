@@ -1,7 +1,8 @@
 // Supabase Edge Function: push a notification when a new event or resource is published,
-// or tell the admins a member sent a photo to Invictus Culture or sent feedback.
-// Called by database triggers (migrations 0007, 0023, 0025) with { table: 'events' | 'resources' |
-// 'culture_items' | 'feedback', id }.
+// or tell the admins a member sent a photo to Invictus Culture, sent feedback, or (editors) sent
+// an event or resource for approval, and tell the editor when it's decided.
+// Called by database triggers (migrations 0007, 0023, 0025, 0026) with { table: 'events' |
+// 'resources' | 'culture_items' | 'feedback' | 'content_submissions', id }.
 //
 // - notifies everyone who opted in (profiles.notify_events / notify_resources)
 // - sends at most once per item (claims notified_at atomically)
@@ -27,6 +28,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => null);
   if (body?.table === 'culture_items' && body?.id) return Response.json(await submissionAlert(db, body.id as string));
   if (body?.table === 'feedback' && body?.id) return Response.json(await feedbackAlert(db, body.id as string));
+  if (body?.table === 'content_submissions' && body?.id) return Response.json(await submissionDecisionAlert(db, body.id as string));
   const table = body?.table as Kind | undefined;
   const id = body?.id as string | undefined;
   if ((table !== 'events' && table !== 'resources') || !id) {
@@ -99,6 +101,41 @@ async function feedbackAlert(db: SupabaseClient, id: string) {
     (admins ?? []).map((a) => a.id as string).filter((a) => a !== item.user_id),
     { title: `${what} from ${sender?.full_name ?? 'a teammate'}`, body: text.length > 140 ? `${text.slice(0, 137)}…` : text, url: '/feedback' },
   );
+}
+
+/** An editor sent an event or resource for approval (to the admins), or it was decided (to the editor). */
+async function submissionDecisionAlert(db: SupabaseClient, id: string) {
+  const { data: item } = await db.from('content_submissions').select('kind, target_id, title, status, note, submitted_by').eq('id', id).maybeSingle();
+  if (!item) return { skipped: 'not found' };
+  const thing = item.kind === 'event' ? 'event' : 'resource';
+  if (item.status === 'pending') {
+    const [{ data: sender }, { data: admins }] = await Promise.all([
+      db.from('profiles').select('full_name').eq('id', item.submitted_by).maybeSingle(),
+      db.from('profiles').select('id').eq('role', 'admin'),
+    ]);
+    return sendPush(
+      db,
+      (admins ?? []).map((a) => a.id as string),
+      {
+        title: `${item.target_id ? `Change to an ${thing}` : `New ${thing}`} to approve`,
+        body: `${sender?.full_name ?? 'An editor'}: ${item.title}`,
+        url: '/review',
+      },
+    );
+  }
+  const approved = item.status === 'approved';
+  let url = '/review';
+  if (approved && item.target_id) {
+    // The app links to an item by its slug when it has one.
+    const table = item.kind === 'event' ? 'events' : 'resources';
+    const { data: target } = await db.from(table).select('id, slug, published').eq('id', item.target_id).maybeSingle();
+    if (target?.published) url = `/${table}/${target.slug ?? target.id}`;
+  }
+  return sendPush(db, [item.submitted_by as string], {
+    title: approved ? 'Approved' : 'Not approved',
+    body: approved ? `“${item.title}” is approved.` : `“${item.title}” wasn’t approved${item.note ? `: ${item.note}` : '.'}`,
+    url,
+  });
 }
 
 /** "Fri, Dec 4" from "2026-12-04". */

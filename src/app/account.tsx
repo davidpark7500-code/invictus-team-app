@@ -13,6 +13,7 @@ import { Text } from '@/components/ui/Text';
 import { DeleteAccount } from '@/features/account/DeleteAccount';
 import { EditNameSheet } from '@/features/account/EditNameSheet';
 import { countNewFeedback } from '@/features/account/feedback';
+import { countPendingSubmissions } from '@/features/admin/submissions';
 import { useSquareCrop } from '@/components/media/SquareCropper';
 import { MyAvatar } from '@/features/account/MyAvatar';
 import { chooseProfilePhoto, removeProfilePhoto } from '@/features/account/profilePhoto';
@@ -43,11 +44,16 @@ export default function AccountScreen() {
   const [cropper, cropSquare] = useSquareCrop();
   // Admins: how much feedback is waiting.
   const [newFeedback, setNewFeedback] = useState(0);
+  // Admins: editors' changes waiting for approval.
+  const [waiting, setWaiting] = useState(0);
   useEffect(() => {
     if (role !== 'admin') return;
     let cancelled = false;
     countNewFeedback()
       .then((n) => !cancelled && setNewFeedback(n))
+      .catch(() => {});
+    countPendingSubmissions()
+      .then((n) => !cancelled && setWaiting(n))
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -88,7 +94,9 @@ export default function AccountScreen() {
               {name}
             </Text>
             <Text variant="subheadline" color="textSecondary" numberOfLines={2}>
-              {demoMode ? 'Demo mode \u00b7 sample data' : [email, role === 'admin' ? 'Admin' : 'Team member'].filter(Boolean).join(' \u00b7 ')}
+              {demoMode
+                ? 'Demo mode \u00b7 sample data'
+                : [email, role === 'admin' ? 'Admin' : role === 'editor' ? 'Editor' : 'Team member'].filter(Boolean).join(' \u00b7 ')}
             </Text>
           </View>
         </View>
@@ -116,6 +124,42 @@ export default function AccountScreen() {
       <Card>
         <NotificationSettings />
       </Card>
+
+      {role === 'admin' ? (
+        <>
+          <Text variant="footnote" color="textSecondary" style={styles.label}>
+            ADMIN
+          </Text>
+          <Card>
+            <View style={styles.editName}>
+              <Button
+                label={waiting ? `Review changes · ${waiting} waiting` : 'Review changes'}
+                icon="check"
+                variant="glass"
+                onPress={() => router.push('/review')}
+              />
+              <Button label="Team access (editors)" icon="list" variant="glass" onPress={() => router.push('/team-access')} />
+              <Text variant="caption" color="textTertiary">
+                Editors add and change events and resources; nothing they send goes live until you approve it.
+              </Text>
+            </View>
+          </Card>
+        </>
+      ) : role === 'editor' ? (
+        <>
+          <Text variant="footnote" color="textSecondary" style={styles.label}>
+            EDITOR
+          </Text>
+          <Card>
+            <View style={styles.editName}>
+              <Text variant="subheadline" color="textSecondary">
+                You can add and change events and resources. An admin approves each change before the team sees it.
+              </Text>
+              <Button label="Your submissions" icon="check" variant="glass" onPress={() => router.push('/review')} />
+            </View>
+          </Card>
+        </>
+      ) : null}
 
       {!demoMode ? (
         <>

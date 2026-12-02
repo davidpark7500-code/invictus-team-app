@@ -36,7 +36,7 @@ export default function EventsScreen() {
       <TabHeader title="Events" />
       <SectionHeader
         title="Upcoming"
-        action={role === 'admin' ? 'Add event' : undefined}
+        action={role === 'admin' || role === 'editor' ? 'Add event' : undefined}
         onAction={() => router.push('/events/edit/new')}
       />
       {upcoming.map((e) => {

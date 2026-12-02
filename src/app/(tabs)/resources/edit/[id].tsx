@@ -17,6 +17,7 @@ import {
   saveResource,
 } from '@/features/admin/adminContent';
 import { Choices, confirmDelete, Field, Toggle } from '@/features/admin/form';
+import { submitResource } from '@/features/admin/submissions';
 import { isImageUrl } from '@/features/media/imageUrl';
 import { KIND_LABEL } from '@/features/resources/kinds';
 import { useAuth } from '@/lib/AuthProvider';
@@ -49,10 +50,10 @@ export default function EditResourceScreen() {
     if (!isNew && id) loadResource(id).then(setRow);
   }, [id, isNew]);
 
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'editor') {
     return (
       <Screen>
-        <Text color="textSecondary">Only admins can edit resources.</Text>
+        <Text color="textSecondary">Only admins and editors can edit resources.</Text>
       </Screen>
     );
   }
@@ -99,6 +100,9 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
   const [published, setPublished] = useState(initial.published);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Editors' changes wait for an admin (migration 0026); admins' go live straight away.
+  const editor = useAuth().role === 'editor';
+  const [sent, setSent] = useState(false);
   const hasFile = !!initial.storage_path;
 
   const save = async () => {
@@ -111,7 +115,7 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
     if (!link && !hasFile && !upload) return setMessage(kind === 'image' ? 'Choose an image, or paste a link to one.' : 'Add the link people open.');
 
     setBusy(true);
-    const error = await saveResource({
+    const error = await (editor ? submitResource : saveResource)({
       id: initial.id,
       title: title.trim(),
       section: sectionName,
@@ -125,6 +129,10 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
     if (error) {
       setBusy(false);
       return setMessage(error);
+    }
+    if (editor) {
+      setBusy(false);
+      return setSent(true);
     }
     // The old stored file is no longer used once it's been replaced.
     if (initial.storage_path && (upload || link)) removeResourceFile(initial.storage_path);
@@ -221,10 +229,19 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
           {message}
         </Text>
       ) : null}
-      <Button label={isNew ? 'Add resource' : 'Save'} icon="check" loading={busy} onPress={save} />
-      {isNew ? null : <Button label="Delete resource" icon="trash" variant="quiet" disabled={busy} onPress={remove} />}
+      {sent ? (
+        <>
+          <Text variant="subheadline" color="success" style={styles.center}>
+            Sent for approval. It goes live once an admin approves it; you’ll get a notification.
+          </Text>
+          <Button label="Done" icon="check" onPress={() => router.back()} />
+        </>
+      ) : (
+        <Button label={editor ? 'Send for approval' : isNew ? 'Add resource' : 'Save'} icon="check" loading={busy} onPress={save} />
+      )}
+      {isNew || editor ? null : <Button label="Delete resource" icon="trash" variant="quiet" disabled={busy} onPress={remove} />}
       <Text variant="caption" color="textTertiary" style={styles.center}>
-        Everyone sees your changes the next time they open the app.
+        {editor ? 'An admin checks your changes before the team sees them.' : 'Everyone sees your changes the next time they open the app.'}
       </Text>
     </Screen>
   );

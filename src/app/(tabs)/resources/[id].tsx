@@ -31,7 +31,8 @@ export default function ResourceDetailScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { role } = useAuth();
-  const isAdmin = role === 'admin';
+  // Admins and editors (whose changes wait for approval).
+  const isAdmin = role === 'admin' || role === 'editor';
 
   if (!resource) {
     return (
@@ -60,11 +61,7 @@ export default function ResourceDetailScreen() {
                     <Icon name="edit" size={20} color={colors.accent} />
                   </Pressable>
                 ) : null}
-                <Pressable
-                  hitSlop={12}
-                  accessibilityLabel="Share"
-                  haptic={false}
-                  onPress={() => shareDocument(resource.title, resource.url)}>
+                <Pressable hitSlop={12} accessibilityLabel="Share" haptic={false} onPress={() => shareDocument(resource.title, resource.url)}>
                   <Icon name="share" size={20} color={colors.accent} />
                 </Pressable>
               </View>
@@ -112,13 +109,7 @@ export default function ResourceDetailScreen() {
               disabled={!resource.url}
               onPress={() => (resource.kind === 'pdf' ? openDocument(toDirectMediaUrl(resource.url)) : openInBrowser(resource.url))}
             />
-            <Button
-              label="Share"
-              icon="share"
-              variant="glass"
-              disabled={!resource.url}
-              onPress={() => shareDocument(resource.title, resource.url)}
-            />
+            <Button label="Share" icon="share" variant="glass" disabled={!resource.url} onPress={() => shareDocument(resource.title, resource.url)} />
           </View>
         </Card>
       ) : null}
@@ -128,9 +119,7 @@ export default function ResourceDetailScreen() {
           File not connected yet.
         </Text>
       ) : null}
-      {isAdmin ? (
-        <Button label="Edit resource" icon="edit" variant="glass" onPress={() => router.push(`/resources/edit/${resource.id}`)} />
-      ) : null}
+      {isAdmin ? <Button label="Edit resource" icon="edit" variant="glass" onPress={() => router.push(`/resources/edit/${resource.id}`)} /> : null}
     </Screen>
   );
 }
@@ -145,9 +134,7 @@ function AudioControls({ resource }: { resource: Resource }) {
   return (
     <View style={styles.audio}>
       <View style={[styles.track, { backgroundColor: colors.fillStrong }]}>
-        <View
-          style={[styles.fill, { backgroundColor: colors.brand, width: `${duration ? (position / duration) * 100 : 0}%` }]}
-        />
+        <View style={[styles.fill, { backgroundColor: colors.brand, width: `${duration ? (position / duration) * 100 : 0}%` }]} />
       </View>
       <View style={styles.times}>
         <Text variant="caption" color="textTertiary" mono>

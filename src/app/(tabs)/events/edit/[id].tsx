@@ -7,17 +7,9 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useContent } from '@/data/content';
 import type { EventType } from '@/data/types';
-import {
-  deleteRow,
-  type EventRow,
-  loadEvent,
-  parseFormDate,
-  parseFormTime,
-  saveEvent,
-  toFormDate,
-  toFormTime,
-} from '@/features/admin/adminContent';
+import { deleteRow, type EventRow, loadEvent, parseFormDate, parseFormTime, saveEvent, toFormDate, toFormTime } from '@/features/admin/adminContent';
 import { Choices, confirmDelete, Field, Toggle } from '@/features/admin/form';
+import { submitEvent } from '@/features/admin/submissions';
 import { useAuth } from '@/lib/AuthProvider';
 import { Spacing } from '@/theme/tokens';
 
@@ -36,10 +28,10 @@ export default function EditEventScreen() {
     if (!isNew && id) loadEvent(id).then(setRow);
   }, [id, isNew]);
 
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'editor') {
     return (
       <Screen>
-        <Text color="textSecondary">Only admins can edit events.</Text>
+        <Text color="textSecondary">Only admins and editors can edit events.</Text>
       </Screen>
     );
   }
@@ -94,6 +86,9 @@ function Editor({ initial, isNew }: { initial: EventRow; isNew: boolean }) {
   const [published, setPublished] = useState(initial.published);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Editors' changes wait for an admin (migration 0026); admins' go live straight away.
+  const editor = useAuth().role === 'editor';
+  const [sent, setSent] = useState(false);
 
   const save = async () => {
     setMessage(null);
@@ -106,7 +101,7 @@ function Editor({ initial, isNew }: { initial: EventRow; isNew: boolean }) {
     if (endsAt && !startsAt) return setMessage('Add a start time, or leave the end time empty.');
 
     setBusy(true);
-    const error = await saveEvent({
+    const error = await (editor ? submitEvent : saveEvent)({
       id: initial.id,
       title: title.trim(),
       type,
@@ -124,6 +119,10 @@ function Editor({ initial, isNew }: { initial: EventRow; isNew: boolean }) {
     if (error) {
       setBusy(false);
       return setMessage(error);
+    }
+    if (editor) {
+      setBusy(false);
+      return setSent(true);
     }
     await refresh();
     setBusy(false);
@@ -162,7 +161,12 @@ function Editor({ initial, isNew }: { initial: EventRow; isNew: boolean }) {
       <Field label="End time" value={end} onChangeText={setEnd} placeholder="9:00 PM" autoCapitalize="characters" />
 
       <Toggle label="Online event" hint="Shows a video icon instead of a place." value={virtual} onChange={setVirtual} />
-      <Field label={virtual ? 'Platform' : 'Venue'} value={venue} onChangeText={setVenue} placeholder={virtual ? 'Zoom' : 'St. Louis Union Station Hotel'} />
+      <Field
+        label={virtual ? 'Platform' : 'Venue'}
+        value={venue}
+        onChangeText={setVenue}
+        placeholder={virtual ? 'Zoom' : 'St. Louis Union Station Hotel'}
+      />
       {virtual ? null : <Field label="City" value={city} onChangeText={setCity} placeholder="St. Louis, MO" />}
 
       <Field
@@ -199,10 +203,19 @@ function Editor({ initial, isNew }: { initial: EventRow; isNew: boolean }) {
           {message}
         </Text>
       ) : null}
-      <Button label={isNew ? 'Add event' : 'Save'} icon="check" loading={busy} onPress={save} />
-      {isNew ? null : <Button label="Delete event" icon="trash" variant="quiet" disabled={busy} onPress={remove} />}
+      {sent ? (
+        <>
+          <Text variant="subheadline" color="success" style={styles.center}>
+            Sent for approval. It goes live once an admin approves it; you’ll get a notification.
+          </Text>
+          <Button label="Done" icon="check" onPress={() => router.back()} />
+        </>
+      ) : (
+        <Button label={editor ? 'Send for approval' : isNew ? 'Add event' : 'Save'} icon="check" loading={busy} onPress={save} />
+      )}
+      {isNew || editor ? null : <Button label="Delete event" icon="trash" variant="quiet" disabled={busy} onPress={remove} />}
       <Text variant="caption" color="textTertiary" style={styles.center}>
-        Everyone sees your changes the next time they open the app.
+        {editor ? 'An admin checks your changes before the team sees them.' : 'Everyone sees your changes the next time they open the app.'}
       </Text>
     </Screen>
   );

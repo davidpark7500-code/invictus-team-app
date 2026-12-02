@@ -1,0 +1,164 @@
+import { supabase } from '@/lib/supabase';
+
+import type { EventRow, ResourceRow } from './adminContent';
+
+/**
+ * Editors (a second tier of admin, migration 0026) use the same Add / Edit screens as admins,
+ * but their saves land here for an admin to approve before the team sees anything.
+ * Approving copies the fields into events / resources on the server (approve_submission).
+ */
+
+export type SubmissionKind = 'event' | 'resource';
+export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export type Submission = {
+  id: string;
+  kind: SubmissionKind;
+  target_id: string | null;
+  data: Record<string, unknown>;
+  title: string;
+  submitted_by: string;
+  status: SubmissionStatus;
+  note: string | null;
+  created_at: string;
+  decided_at: string | null;
+  /** Filled in by loadSubmissions. */
+  name?: string;
+  /** For changes to something that exists: its fields now, to show what would change. */
+  current?: Record<string, unknown> | null;
+};
+
+export async function submitEvent(row: EventRow): Promise<string | null> {
+  const { id, ...fields } = row;
+  return send('event', id ?? null, fields, fields.title);
+}
+
+export async function submitResource(row: ResourceRow): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { id, ...fields } = row;
+  if (!id) {
+    // New resources go to the end of their section, as when an admin adds one.
+    const { data: last } = await supabase
+      .from('resources')
+      .select('sort_order')
+      .eq('section', fields.section)
+      .order('sort_order', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    fields.sort_order = ((last?.sort_order as number | undefined) ?? 0) + 1;
+  }
+  return send('resource', id ?? null, fields, fields.title);
+}
+
+async function send(kind: SubmissionKind, targetId: string | null, data: object, title: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { error } = await supabase.from('content_submissions').insert({ kind, target_id: targetId, data, title });
+  return error ? 'Couldn’t send it for approval. Check your connection and try again.' : null;
+}
+
+/** Admins see everyone's; editors see their own. Newest first, pending before decided. */
+export async function loadSubmissions(): Promise<Submission[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.from('content_submissions').select('*').order('created_at', { ascending: false }).limit(100);
+  const rows = (data ?? []) as Submission[];
+  const people = [...new Set(rows.map((r) => r.submitted_by))];
+  const events = rows.filter((r) => r.kind === 'event' && r.target_id && r.status === 'pending').map((r) => r.target_id!);
+  const resources = rows.filter((r) => r.kind === 'resource' && r.target_id && r.status === 'pending').map((r) => r.target_id!);
+  const [names, ev, res] = await Promise.all([
+    people.length ? supabase.from('profiles').select('id, full_name').in('id', people) : Promise.resolve({ data: [] }),
+    events.length ? supabase.from('events').select('*').in('id', events) : Promise.resolve({ data: [] }),
+    resources.length ? supabase.from('resources').select('*').in('id', resources) : Promise.resolve({ data: [] }),
+  ]);
+  const nameOf = new Map(((names.data ?? []) as { id: string; full_name: string }[]).map((p) => [p.id, p.full_name]));
+  const current = new Map([...((ev.data ?? []) as { id: string }[]), ...((res.data ?? []) as { id: string }[])].map((r) => [r.id, r]));
+  return rows
+    .map((r) => ({
+      ...r,
+      name: nameOf.get(r.submitted_by),
+      current: r.target_id ? ((current.get(r.target_id) as Record<string, unknown>) ?? null) : null,
+    }))
+    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
+}
+
+export async function countPendingSubmissions(): Promise<number> {
+  if (!supabase) return 0;
+  const { count } = await supabase.from('content_submissions').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  return count ?? 0;
+}
+
+export async function approveSubmission(id: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { error } = await supabase.rpc('approve_submission', { p_id: id });
+  return error ? error.message : null;
+}
+
+export async function rejectSubmission(id: string, note: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { error } = await supabase.rpc('reject_submission', { p_id: id, p_note: note });
+  return error ? error.message : null;
+}
+
+/** Editors take back their own while it's still pending. */
+export async function withdrawSubmission(id: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { error } = await supabase.from('content_submissions').delete().eq('id', id);
+  return error ? error.message : null;
+}
+
+// ---------------------------------------------------------------- team access
+
+export type Member = { id: string; full_name: string; email: string; role: 'member' | 'editor' | 'admin' };
+
+export async function loadMembers(): Promise<Member[]> {
+  if (!supabase) return [];
+  const { data } = await supabase.rpc('admin_list_members');
+  return ((data ?? []) as Member[]).sort((a, b) => a.full_name.localeCompare(b.full_name));
+}
+
+export async function setMemberRole(id: string, role: 'member' | 'editor'): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { error } = await supabase.rpc('admin_set_role', { p_user: id, p_role: role });
+  return error ? error.message : null;
+}
+
+// ---------------------------------------------------------------- showing a change
+
+const LABELS: Record<string, string> = {
+  title: 'Title',
+  type: 'Type',
+  event_date: 'Date',
+  starts_at: 'Starts',
+  ends_at: 'Ends',
+  venue: 'Venue',
+  city: 'City',
+  is_virtual: 'Virtual',
+  registration_url: 'Registration link',
+  recording_url: 'Recording link',
+  description: 'Description',
+  published: 'Published',
+  section: 'Section',
+  kind: 'Kind',
+  url: 'Link',
+  storage_path: 'File',
+  speaker: 'Speaker',
+};
+
+function show(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '(empty)';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
+    return new Date(text).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  return text;
+}
+
+/** The lines to show an admin: every field for something new, only what changes otherwise. */
+export function describeSubmission(s: Submission): { label: string; from?: string; to: string }[] {
+  const keys = Object.keys(LABELS).filter((k) => k in s.data && k !== 'sort_order');
+  if (!s.target_id || !s.current)
+    return keys.filter((k) => s.data[k] !== null && s.data[k] !== '').map((k) => ({ label: LABELS[k], to: show(s.data[k]) }));
+  return keys
+    .filter((k) => show(s.data[k]) !== show(s.current![k]))
+    .map((k) => ({ label: LABELS[k], from: show(s.current![k]), to: show(s.data[k]) }));
+}
