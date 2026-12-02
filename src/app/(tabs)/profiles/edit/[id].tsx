@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { useSquareCrop } from '@/components/media/SquareCropper';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
@@ -63,11 +64,12 @@ function Editor({ profile }: { profile: Profile }) {
   const set = <K extends keyof ProfileEdits>(key: K, value: ProfileEdits[K]) => setEdits((e) => ({ ...e, [key]: value }));
   const field = [styles.input, { color: colors.text, backgroundColor: colors.fill }];
   const preview: Profile = { ...profile, lastName: edits.last_name || profile.lastName, photoUrl: edits.photos[0] };
+  const [cropper, cropSquare] = useSquareCrop();
   const addPhotos = async (crop: boolean) => {
     setMessage(null);
     setUploading('Uploading…');
     const result = await pickAndUploadPhotos(profile.id, (done, total) => setUploading(`Uploading ${Math.min(done + 1, total)} of ${total}…`), {
-      crop,
+      crop: crop ? cropSquare : undefined,
     });
     setUploading(null);
     if (result.error && !result.failed) setMessage(result.error);
@@ -85,6 +87,7 @@ function Editor({ profile }: { profile: Profile }) {
   return (
     <Screen contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Edit profile' }} />
+      {cropper}
 
       <View style={styles.photo}>
         <ProfileAvatar profile={preview} size={96} />
@@ -130,7 +133,7 @@ function Editor({ profile }: { profile: Profile }) {
         </ScrollView>
       ) : null}
       <Button label={uploading ?? 'Add a photo'} icon="photo" variant="glass" loading={!!uploading} onPress={() => addPhotos(true)} />
-      {/* The crop screen only works one photo at a time; this skips it for a batch. */}
+      {/* Cropping is one photo at a time; this skips it for a batch. */}
       <Pressable accessibilityRole="button" disabled={!!uploading} onPress={() => addPhotos(false)} hitSlop={8}>
         <Text variant="footnote" color="textSecondary" style={styles.center}>
           You can crop and zoom each photo before it’s added, then tap Save at the bottom. Adding several at once?{' '}

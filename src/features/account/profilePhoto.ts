@@ -1,6 +1,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import type { CropRect, CropSource } from '@/components/media/SquareCropper';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -14,25 +15,34 @@ const SIZE = 600;
 
 export type PhotoResult = { url?: string; cancelled?: boolean; error?: string };
 
-/** Pick a photo, crop it square on the phone, upload it and make it your profile photo. */
-export async function chooseProfilePhoto(userId: string): Promise<PhotoResult> {
+/**
+ * Pick a photo, crop it square in our own crop screen (`cropSquare`, from useSquareCrop), upload
+ * it and make it your profile photo. iPhone's built-in crop screen isn't used: its older picker
+ * can't open photos kept only in iCloud.
+ */
+export async function chooseProfilePhoto(userId: string, cropSquare?: (source: CropSource) => Promise<CropRect | null>): Promise<PhotoResult> {
   if (!supabase) return { error: 'Not connected to the server.' };
-  const picked = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: 1,
-  });
+  let picked: ImagePicker.ImagePickerResult;
+  try {
+    picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+  } catch {
+    return { error: 'That photo couldn\u2019t be opened. Try another one.' };
+  }
   if (picked.canceled || !picked.assets?.[0]) return { cancelled: true };
 
   try {
     const asset = picked.assets[0];
-    // Square even where the crop screen isn't offered (computers): take the centre square.
-    const side = Math.min(asset.width || SIZE, asset.height || SIZE);
-    let edit = ImageManipulator.manipulate(asset.uri);
-    if (asset.width && asset.height && asset.width !== asset.height) {
-      edit = edit.crop({ originX: (asset.width - side) / 2, originY: 0, width: side, height: side });
+    let rect: CropRect | null = null;
+    if (cropSquare && asset.width && asset.height) {
+      rect = await cropSquare({ uri: asset.uri, width: asset.width, height: asset.height });
+      if (!rect) return { cancelled: true };
+    } else if (asset.width && asset.height && asset.width !== asset.height) {
+      // No crop screen: take the centre square.
+      const side = Math.min(asset.width, asset.height);
+      rect = { originX: (asset.width - side) / 2, originY: (asset.height - side) / 2, width: side, height: side };
     }
+    let edit = ImageManipulator.manipulate(asset.uri);
+    if (rect) edit = edit.crop(rect);
     const rendered = await edit.resize({ width: SIZE, height: SIZE }).renderAsync();
     const saved = await rendered.saveAsync({ compress: 0.82, format: SaveFormat.JPEG, base64: true });
     if (!saved.base64) return { error: 'That photo couldn’t be read. Try another one.' };

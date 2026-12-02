@@ -12,6 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { DeleteAccount } from '@/features/account/DeleteAccount';
 import { EditNameSheet } from '@/features/account/EditNameSheet';
+import { useSquareCrop } from '@/components/media/SquareCropper';
 import { MyAvatar } from '@/features/account/MyAvatar';
 import { chooseProfilePhoto, removeProfilePhoto } from '@/features/account/profilePhoto';
 import { useAccount } from '@/features/account/useAccount';
@@ -38,12 +39,13 @@ export default function AccountScreen() {
   const [editingName, setEditingName] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [cropper, cropSquare] = useSquareCrop();
 
   const changePhoto = async () => {
     if (!session) return;
     setPhotoError(null);
     setPhotoBusy(true);
-    const result = await chooseProfilePhoto(session.user.id);
+    const result = await chooseProfilePhoto(session.user.id, cropSquare);
     setPhotoBusy(false);
     if (result.url) setPhotoUrl(result.url);
     if (result.error) setPhotoError(result.error);
@@ -59,6 +61,7 @@ export default function AccountScreen() {
 
   return (
     <Screen playerInset={false} contentContainerStyle={styles.content}>
+      {cropper}
       <View style={styles.header}>
         <Text variant="title1">Account</Text>
         <Button label="Close" variant="quiet" onPress={() => router.back()} />
@@ -72,21 +75,13 @@ export default function AccountScreen() {
               {name}
             </Text>
             <Text variant="subheadline" color="textSecondary" numberOfLines={2}>
-              {demoMode
-                ? 'Demo mode \u00b7 sample data'
-                : [email, role === 'admin' ? 'Admin' : 'Team member'].filter(Boolean).join(' \u00b7 ')}
+              {demoMode ? 'Demo mode \u00b7 sample data' : [email, role === 'admin' ? 'Admin' : 'Team member'].filter(Boolean).join(' \u00b7 ')}
             </Text>
           </View>
         </View>
         {!demoMode ? (
           <View style={styles.editName}>
-            <Button
-              label={photoUrl ? 'Change photo' : 'Add a photo'}
-              icon="photo"
-              variant="glass"
-              loading={photoBusy}
-              onPress={changePhoto}
-            />
+            <Button label={photoUrl ? 'Change photo' : 'Add a photo'} icon="photo" variant="glass" loading={photoBusy} onPress={changePhoto} />
             <Button label="Edit name" icon="edit" variant="glass" onPress={() => setEditingName(true)} />
             {photoUrl ? <Button label="Remove photo" variant="quiet" disabled={photoBusy} onPress={removePhoto} /> : null}
             <Text variant="caption" color="textTertiary">

@@ -1,6 +1,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import type { CropRect, CropSource } from '@/components/media/SquareCropper';
 import { supabase } from '@/lib/supabase';
 
 /** Fields an admin can change on a team profile. */
@@ -21,35 +22,48 @@ export type PhotosResult = { uploaded: string[]; failed: number; cancelled: bool
 const PHOTO_WIDTH = 1400;
 const MAX_PICK = 10;
 
-/** Square, matching the profile page's photo frame (iPhone's crop screen is always square). */
-const CROP_ASPECT: [number, number] = [1, 1];
-
 /**
  * Pick photos from the library (or files on a computer), shrink each to a sensible size,
  * upload them to the public "team-photos" bucket and return their addresses. With `crop`,
- * it's one photo at a time and the phone shows its crop-and-zoom screen first (the system
- * only offers that for a single photo). The profile itself only changes when the admin taps Save.
+ * it's one photo at a time and our own square crop screen (useSquareCrop) comes first.
+ * iPhone's built-in crop screen isn't used: its older picker can't open photos kept only in
+ * iCloud. The profile itself only changes when the admin taps Save.
  */
 export async function pickAndUploadPhotos(
   profileSlug: string,
   onProgress?: (done: number, total: number) => void,
-  { crop = false }: { crop?: boolean } = {},
+  { crop }: { crop?: (source: CropSource) => Promise<CropRect | null> } = {},
 ): Promise<PhotosResult> {
   if (!supabase) return { uploaded: [], failed: 0, cancelled: false, error: 'Not connected to the server.' };
 
-  const picked = await ImagePicker.launchImageLibraryAsync(
-    crop
-      ? { mediaTypes: ['images'], allowsEditing: true, aspect: CROP_ASPECT, quality: 1 }
-      : { mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_PICK, orderedSelection: true, quality: 1 },
-  );
+  let picked: ImagePicker.ImagePickerResult;
+  try {
+    picked = await ImagePicker.launchImageLibraryAsync(
+      crop
+        ? { mediaTypes: ['images'], quality: 1 }
+        : { mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_PICK, orderedSelection: true, quality: 1 },
+    );
+  } catch {
+    return { uploaded: [], failed: 0, cancelled: false, error: 'Couldn\u2019t open that photo. Try another one.' };
+  }
   if (picked.canceled || !picked.assets?.length) return { uploaded: [], failed: 0, cancelled: true };
+
+  let rect: CropRect | undefined;
+  if (crop) {
+    const first = picked.assets[0];
+    if (first.width && first.height) {
+      const chosen = await crop({ uri: first.uri, width: first.width, height: first.height });
+      if (!chosen) return { uploaded: [], failed: 0, cancelled: true };
+      rect = chosen;
+    }
+  }
 
   const uploaded: string[] = [];
   let failed = 0;
   let reason: string | undefined;
   for (const [i, asset] of picked.assets.entries()) {
     onProgress?.(i, picked.assets.length);
-    const result = await uploadOne(profileSlug, asset, i);
+    const result = await uploadOne(profileSlug, asset, i, rect);
     if ('url' in result) uploaded.push(result.url);
     else {
       failed++;
@@ -62,22 +76,26 @@ export async function pickAndUploadPhotos(
 
 type Upload = { url: string } | { reason: string };
 
-async function uploadOne(profileSlug: string, asset: ImagePicker.ImagePickerAsset, n: number): Promise<Upload> {
+async function uploadOne(profileSlug: string, asset: ImagePicker.ImagePickerAsset, n: number, rect?: CropRect): Promise<Upload> {
   // A new name per upload, so phones never show a cached older photo.
   const path = `${profileSlug}/${Date.now()}-${n}.jpg`;
   let bytes: Uint8Array | null = null;
   let resizeError = '';
   try {
     // Small photos (screenshots, saved images) don't need shrinking; only ever scale down.
-    const width = asset.width && asset.width < PHOTO_WIDTH ? asset.width : PHOTO_WIDTH;
-    const rendered = await ImageManipulator.manipulate(asset.uri).resize({ width }).renderAsync();
+    const sourceWidth = rect?.width ?? asset.width;
+    const width = sourceWidth && sourceWidth < PHOTO_WIDTH ? sourceWidth : PHOTO_WIDTH;
+    let edit = ImageManipulator.manipulate(asset.uri);
+    if (rect) edit = edit.crop(rect);
+    const rendered = await edit.resize({ width }).renderAsync();
     const saved = await rendered.saveAsync({ compress: 0.82, format: SaveFormat.JPEG, base64: true });
     if (saved.base64) bytes = base64ToBytes(saved.base64);
   } catch (e) {
     resizeError = e instanceof Error ? e.message : String(e);
   }
-  // Couldn't shrink it (some photo formats): send the file as it is when it's already a JPEG.
-  if (!bytes && /jpe?g/i.test(asset.mimeType ?? asset.fileName ?? asset.uri)) {
+  // Couldn't shrink it (some photo formats): send the file as it is when it's already a JPEG
+  // (uncropped, so only when no crop was asked for).
+  if (!bytes && !rect && /jpe?g/i.test(asset.mimeType ?? asset.fileName ?? asset.uri)) {
     try {
       bytes = new Uint8Array(await (await fetch(asset.uri)).arrayBuffer());
     } catch {}

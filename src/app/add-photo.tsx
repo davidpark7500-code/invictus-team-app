@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
+import { useSquareCrop } from '@/components/media/SquareCropper';
 import { MyAvatar } from '@/features/account/MyAvatar';
 import { chooseProfilePhoto } from '@/features/account/profilePhoto';
 import { useAccount } from '@/features/account/useAccount';
@@ -21,12 +22,13 @@ export default function AddPhotoScreen() {
   const { name } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cropper, cropSquare] = useSquareCrop();
 
   const choose = async () => {
     if (!session) return;
     setError(null);
     setBusy(true);
-    const result = await chooseProfilePhoto(session.user.id);
+    const result = await chooseProfilePhoto(session.user.id, cropSquare);
     setBusy(false);
     if (result.error) return setError(result.error);
     if (result.url) {
@@ -37,6 +39,7 @@ export default function AddPhotoScreen() {
 
   return (
     <Screen playerInset={false} contentContainerStyle={styles.content}>
+      {cropper}
       <View style={styles.top}>
         <MyAvatar size={120} />
         <Text variant="title1" style={styles.center}>
