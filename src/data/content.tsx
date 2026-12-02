@@ -50,7 +50,7 @@ export const PINNED_SECTIONS = ['Quick Links', 'Videos'];
  * from an older saved order goes where the default order puts it.
  */
 export function orderSections(order: string[], present: string[]): string[] {
-  const names = order.filter((s) => present.includes(s) || PINNED_SECTIONS.includes(s));
+  const names = [...new Set(order)].filter((s) => present.includes(s) || PINNED_SECTIONS.includes(s));
   for (const pinned of PINNED_SECTIONS) {
     if (names.includes(pinned)) continue;
     const before = DEFAULT_SECTION_ORDER.slice(0, DEFAULT_SECTION_ORDER.indexOf(pinned))
