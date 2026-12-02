@@ -1,5 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { supabase, supabaseConfigured } from './supabase';
 
@@ -23,6 +23,10 @@ type AuthContextValue = {
   demoMode: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (input: SignUpInput) => Promise<string | null>;
+  /** Emails a reset code. Returns an error message, or null when sent. */
+  requestPasswordReset: (email: string) => Promise<string | null>;
+  /** Checks the emailed code and saves the new password, then signs in. Returns an error message, or null. */
+  resetPassword: (input: { email: string; code: string; password: string }) => Promise<string | null>;
   signOut: () => Promise<void>;
 };
 
@@ -36,6 +40,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const mine = loaded && loaded.userId === session?.user.id ? loaded : null;
   const role: Role = mine?.role ?? 'member';
   const photoUrl = mine ? mine.photoUrl : undefined;
+  // While a password reset is in flight the code signs the person in before the new password is
+  // saved; hold the session back until it is, so the sign-in screen stays up to show any error.
+  const holdSession = useRef(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -43,7 +50,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(data.session);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (!holdSession.current) setSession(next);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -87,8 +96,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // team code is by far the likeliest (reserved test email domains are the only other one).
         if (/team code|database error saving new user/i.test(error.message)) return 'That team code isn\u2019t right. Ask your upline for it.';
         if (/cannot be used/i.test(error.message)) return 'That email address can\u2019t be used.';
-        if (/registered|exists/i.test(error.message)) return 'There\u2019s already an account with that email. If you use Pulse Board, sign in with the same email and password.';
+        if (/registered|exists/i.test(error.message))
+          return 'There\u2019s already an account with that email. If you use Pulse Board, sign in with the same email and password.';
         return error.message;
+      },
+      async requestPasswordReset(email) {
+        if (!supabase) return 'Supabase is not configured.';
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase());
+        if (!error) return null;
+        if (error.status === 429 || /rate|security purposes/i.test(error.message)) return 'Too many tries. Wait a minute, then ask for a new code.';
+        return 'Couldn\u2019t send the email. Check the address and try again.';
+      },
+      async resetPassword({ email, code, password }) {
+        const db = supabase;
+        if (!db) return 'Supabase is not configured.';
+        holdSession.current = true;
+        try {
+          const { error } = await db.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.replace(/\s/g, ''), type: 'recovery' });
+          if (error) return 'That code didn\u2019t work. Check the latest email, or ask for a new code.';
+          const saved = await db.auth.updateUser({ password });
+          // Choosing the same password as before is fine: they know it, so let them in.
+          if (saved.error && !/different from the old/i.test(saved.error.message)) {
+            await db.auth.signOut({ scope: 'local' });
+            return 'Couldn\u2019t save the new password. Ask for a new code and try again.';
+          }
+          return null;
+        } finally {
+          holdSession.current = false;
+          const { data } = await db.auth.getSession();
+          setSession(data.session);
+        }
       },
       async signOut() {
         await supabase?.auth.signOut();

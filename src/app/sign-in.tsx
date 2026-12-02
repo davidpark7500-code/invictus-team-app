@@ -11,30 +11,72 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { MaxContentWidth, Radius, Spacing } from '@/theme/tokens';
 import { ScreenGlow } from '@/features/leaderboard/GlowBackground';
 
-type Mode = 'sign-in' | 'sign-up';
+type Mode = 'sign-in' | 'sign-up' | 'forgot' | 'reset';
 
 export default function SignInScreen() {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, requestPasswordReset, resetPassword } = useAuth();
   const { colors } = useTheme();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [teamCode, setTeamCode] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const signingUp = mode === 'sign-up';
+  const forgot = mode === 'forgot';
+  const resetting = mode === 'reset';
+  const codeDigits = code.replace(/\D/g, '');
   const ready = signingUp
     ? fullName.trim() && email.trim() && password.length >= 8 && teamCode.trim()
-    : email.trim() && password;
+    : forgot
+      ? email.trim().includes('@')
+      : resetting
+        ? codeDigits.length >= 6 && password.length >= 8
+        : email.trim() && password;
+
+  function go(next: Mode) {
+    setMode(next);
+    setError(null);
+    setNote(null);
+    if (next === 'reset' || next === 'forgot') setPassword('');
+  }
+
+  async function sendCode() {
+    setBusy(true);
+    const failed = await requestPasswordReset(email);
+    setBusy(false);
+    if (failed) return setError(failed);
+    setCode('');
+    go('reset');
+    setNote(`We emailed a code to ${email.trim().toLowerCase()}. It can take a minute; check spam if it doesn’t show up.`);
+  }
 
   async function submit() {
     if (!ready || busy) return;
+    if (forgot) return sendCode();
     setBusy(true);
-    setError(signingUp ? await signUp({ fullName, email, password, teamCode }) : await signIn(email, password));
+    setError(
+      signingUp
+        ? await signUp({ fullName, email, password, teamCode })
+        : resetting
+          ? await resetPassword({ email, code: codeDigits, password })
+          : await signIn(email, password),
+    );
     setBusy(false);
   }
+
+  const intro = signingUp
+    ? 'Create your account. You’ll need the team code from your upline.'
+    : forgot
+      ? 'Enter your account email and we’ll send you a code to set a new password.'
+      : resetting
+        ? 'Enter the code from the email and choose a new password.'
+        : 'On Pulse Board? Sign in with the same email and password you use there.';
+  const buttonLabel = signingUp ? 'Create account' : forgot ? 'Email me a code' : resetting ? 'Save password and sign in' : 'Sign in';
 
   const field = [styles.input, { color: colors.text, backgroundColor: colors.fill }];
   const placeholder = colors.textTertiary;
@@ -48,9 +90,7 @@ export default function SignInScreen() {
             <View style={styles.hero}>
               <BrandLogo width={220} style={styles.logo} />
               <Text variant="subheadline" color="textSecondary" style={styles.centerText}>
-                {signingUp
-                  ? 'Create your account. You’ll need the team code from your upline.'
-                  : 'On Pulse Board? Sign in with the same email and password you use there.'}
+                {intro}
               </Text>
             </View>
 
@@ -71,28 +111,52 @@ export default function SignInScreen() {
                   </Text>
                 </>
               ) : null}
-              <TextInput
-                style={field}
-                placeholder="Email"
-                placeholderTextColor={placeholder}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                autoComplete="email"
-                textContentType={signingUp ? 'emailAddress' : 'username'}
-                value={email}
-                onChangeText={setEmail}
-              />
-              <TextInput
-                style={field}
-                placeholder={signingUp ? 'Password (8+ characters)' : 'Password'}
-                placeholderTextColor={placeholder}
-                secureTextEntry
-                textContentType={signingUp ? 'newPassword' : 'password'}
-                value={password}
-                onChangeText={setPassword}
-                onSubmitEditing={submit}
-              />
+              {note ? (
+                <Text variant="footnote" color="textSecondary">
+                  {note}
+                </Text>
+              ) : null}
+              {resetting ? null : (
+                <TextInput
+                  style={field}
+                  placeholder="Email"
+                  placeholderTextColor={placeholder}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  textContentType={signingUp ? 'emailAddress' : 'username'}
+                  value={email}
+                  onChangeText={setEmail}
+                  onSubmitEditing={forgot ? submit : undefined}
+                />
+              )}
+              {resetting ? (
+                <TextInput
+                  style={[field, code ? styles.code : null]}
+                  placeholder="Code from the email"
+                  placeholderTextColor={placeholder}
+                  keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  textContentType="oneTimeCode"
+                  maxLength={10}
+                  value={code}
+                  onChangeText={setCode}
+                />
+              ) : null}
+              {forgot ? null : (
+                <TextInput
+                  style={field}
+                  placeholder={signingUp || resetting ? (resetting ? 'New password (8+ characters)' : 'Password (8+ characters)') : 'Password'}
+                  placeholderTextColor={placeholder}
+                  secureTextEntry
+                  textContentType={signingUp || resetting ? 'newPassword' : 'password'}
+                  autoComplete={signingUp || resetting ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChangeText={setPassword}
+                  onSubmitEditing={submit}
+                />
+              )}
               {signingUp ? (
                 <TextInput
                   style={field}
@@ -110,24 +174,28 @@ export default function SignInScreen() {
                   {error}
                 </Text>
               ) : null}
-              <Button
-                label={signingUp ? 'Create account' : 'Sign in'}
-                onPress={submit}
-                loading={busy}
-                disabled={!ready}
-              />
+              <Button label={buttonLabel} onPress={submit} loading={busy} disabled={!ready} />
+              {mode === 'sign-in' ? (
+                <Pressable onPress={() => go('forgot')} hitSlop={8} style={styles.inlineLink} accessibilityRole="button">
+                  <Text variant="subheadline" style={{ color: colors.brandText, fontWeight: '600' }}>
+                    Forgot password?
+                  </Text>
+                </Pressable>
+              ) : null}
+              {resetting ? (
+                <Pressable onPress={busy ? undefined : sendCode} hitSlop={8} style={styles.inlineLink} accessibilityRole="button">
+                  <Text variant="subheadline" style={{ color: colors.brandText, fontWeight: '600' }}>
+                    Send a new code
+                  </Text>
+                </Pressable>
+              ) : null}
             </Glass>
 
-            <Pressable
-              onPress={() => {
-                setMode(signingUp ? 'sign-in' : 'sign-up');
-                setError(null);
-              }}
-              hitSlop={8}>
+            <Pressable onPress={() => go(mode === 'sign-in' ? 'sign-up' : 'sign-in')} hitSlop={8} accessibilityRole="button">
               <Text variant="subheadline" color="textSecondary" style={styles.centerText}>
-                {signingUp ? 'Already have an account? ' : 'New to the team? '}
+                {mode === 'sign-in' ? 'New to the team? ' : signingUp ? 'Already have an account? ' : 'Remembered it? '}
                 <Text variant="subheadline" style={{ color: colors.brandText, fontWeight: '600' }}>
-                  {signingUp ? 'Sign in' : 'Create an account'}
+                  {mode === 'sign-in' ? 'Create an account' : 'Sign in'}
                 </Text>
               </Text>
             </Pressable>
@@ -148,5 +216,7 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   form: { padding: Spacing.lg, gap: Spacing.md },
   hint: { marginTop: -Spacing.xs, paddingHorizontal: Spacing.xs },
+  inlineLink: { alignSelf: 'center', paddingVertical: Spacing.xs },
+  code: { fontSize: 22, letterSpacing: 4, fontVariant: ['tabular-nums'] },
   input: { height: 48, borderRadius: Radius.input, paddingHorizontal: Spacing.lg, fontSize: 17 },
 });
