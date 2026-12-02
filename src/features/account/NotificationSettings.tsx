@@ -70,6 +70,7 @@ export function NotificationSettings() {
       <Row label="New memberships" value={prefs.notify_membership} onChange={set('notify_membership')} tint={colors.brand} />
       <Row label="New $150+ orders" value={prefs.notify_order} onChange={set('notify_order')} tint={colors.blue} />
       <Row label="Kudos on your sales" value={prefs.notify_kudos} onChange={set('notify_kudos')} tint={colors.brand} />
+      <Row label="Weekly recap (Wednesday morning)" value={prefs.notify_recap} onChange={set('notify_recap')} tint={colors.brand} />
 
       <Button
         label={result === 'enabled' ? 'Notifications on' : 'Turn on notifications'}

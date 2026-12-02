@@ -75,6 +75,7 @@ export type AlertPrefs = {
   notify_membership: boolean;
   notify_order: boolean;
   notify_kudos: boolean;
+  notify_recap: boolean;
 };
 
 export const DEFAULT_ALERT_PREFS: AlertPrefs = {
@@ -83,6 +84,7 @@ export const DEFAULT_ALERT_PREFS: AlertPrefs = {
   notify_membership: true,
   notify_order: true,
   notify_kudos: true,
+  notify_recap: true,
 };
 
 /** What this person wants alerts for, as saved on their profile. */
@@ -92,7 +94,7 @@ export async function loadAlertPrefs(): Promise<AlertPrefs | null> {
   if (!auth.user) return null;
   const { data } = await supabase
     .from('profiles')
-    .select('notify_events, notify_resources, notify_membership, notify_order, notify_kudos')
+    .select('notify_events, notify_resources, notify_membership, notify_order, notify_kudos, notify_recap')
     .eq('id', auth.user.id)
     .single();
   return (data as AlertPrefs | null) ?? null;
