@@ -4,12 +4,13 @@
 // - one push per sale every few minutes, so a burst of kudos is one alert:
 //   "Chris and 3 others gave you kudos for your membership"
 // - only if the seller keeps "Kudos on your sales" on (profiles.notify_kudos)
-// - prunes device tokens Expo reports as no longer registered
+// - sends to the phone apps and to browsers (../_shared/push.ts), pruning dead devices
 //
 // The caller proves itself with the shared secret in "x-notify-secret" (same as notify-sale).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+import { sendPush } from '../_shared/push.ts';
+
 /** Kudos within this long of the last alert wait for the next one. */
 const QUIET_MINUTES = 5;
 
@@ -41,10 +42,6 @@ Deno.serve(async (req) => {
   ]);
   if (seller?.notify_kudos === false || !kudos?.length) return Response.json({ sent: 0 });
 
-  const { data: tokens } = await db.from('expo_push_tokens').select('token').eq('user_id', sale.user_id);
-  const list = (tokens ?? []).map((t) => t.token as string);
-  if (!list.length) return Response.json({ sent: 0 });
-
   // Givers link to auth.users (migration 0020), so look the newest one's name up separately.
   const { data: giver } = await db.from('profiles').select('full_name').eq('id', kudos[0].user_id).maybeSingle();
   const latest = giver?.full_name ?? 'A teammate';
@@ -52,22 +49,6 @@ Deno.serve(async (req) => {
   const who = others === 0 ? latest : `${latest} and ${others} ${others === 1 ? 'other' : 'others'}`;
   const what = sale.kind === 'membership' ? 'your membership' : 'your $150+ order';
 
-  const res = await fetch(EXPO_PUSH_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(
-      list.map((to) => ({
-        to,
-        title: 'Kudos',
-        body: `${who} gave you kudos for ${what}`,
-        sound: 'default',
-        data: { url: '/leaderboard' },
-      })),
-    ),
-  });
-  const json = await res.json().catch(() => ({}));
-  const tickets: { status: string; details?: { error?: string } }[] = json?.data ?? [];
-  const dead = list.filter((_, j) => tickets[j]?.details?.error === 'DeviceNotRegistered');
-  if (dead.length) await db.from('expo_push_tokens').delete().in('token', dead);
-  return Response.json({ sent: tickets.filter((t) => t.status === 'ok').length, pruned: dead.length });
+  const result = await sendPush(db, [sale.user_id], { title: 'Kudos', body: `${who} gave you kudos for ${what}`, url: '/leaderboard' });
+  return Response.json(result);
 });

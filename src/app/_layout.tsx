@@ -12,6 +12,7 @@ import { FloatingMiniPlayer } from '@/features/audio/MiniPlayer';
 import { PlayerProvider } from '@/features/audio/PlayerProvider';
 import { ContentProvider } from '@/data/content';
 import { useNotificationTaps } from '@/features/account/useNotificationTaps';
+import { useEngagementPrompts } from '@/features/account/useEngagementPrompts';
 import { usePhotoPrompt } from '@/features/account/usePhotoPrompt';
 import { AuthProvider, useAuth } from '@/lib/AuthProvider';
 import { useAppUpdates } from '@/lib/useAppUpdates';
@@ -39,6 +40,7 @@ function RootNavigator() {
   const signedIn = demoMode || !!session;
   useNotificationTaps(signedIn && !loading);
   usePhotoPrompt(signedIn && !loading);
+  useEngagementPrompts(signedIn && !loading);
   useAppUpdates();
 
   useEffect(() => {
@@ -66,6 +68,7 @@ function RootNavigator() {
           />
           <Stack.Screen name="feedback" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }} />
           <Stack.Screen name="add-photo" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }} />
+          <Stack.Screen name="enable-alerts" options={{ presentation: 'modal', contentStyle: { backgroundColor: colors.backgroundElevated } }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" />

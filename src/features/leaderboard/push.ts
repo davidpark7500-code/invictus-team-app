@@ -5,24 +5,44 @@ import { Platform } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
 
-// Show alerts even while the app is open.
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+import { enableWebPush, refreshWebPush, type WebPushState, webPushState } from './webPush';
 
-export type PushResult = 'enabled' | 'denied' | 'unsupported' | 'not-configured' | 'error';
+// Show alerts even while the app is open (phone app; the website shows them from public/sw.js).
+if (Platform.OS !== 'web')
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+
+export type PushResult = 'enabled' | 'denied' | 'unsupported' | 'needs-home-screen' | 'not-configured' | 'error';
+
+/** Whether notifications are on here, could be turned on, or can't be. Never prompts. */
+export async function pushState(): Promise<WebPushState> {
+  if (Platform.OS === 'web') return webPushState();
+  if (!Device.isDevice) return 'unsupported';
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (status === 'granted') return 'enabled';
+  return status === 'denied' && !canAskAgain ? 'denied' : 'available';
+}
+
+/** Re-save this device's token or subscription if notifications are already allowed. Never prompts. */
+export async function refreshPush() {
+  if (Platform.OS === 'web') return refreshWebPush();
+  if ((await pushState()) === 'enabled') await enablePushAlerts();
+}
 
 /**
- * Ask for permission, get this device's Expo push token and save it to the
- * signed-in person's account. Safe to call again; it just refreshes the token.
+ * Ask for permission, get this device's Expo push token (or, on the website, a Web Push
+ * subscription) and save it to the signed-in person's account. Safe to call again; it just
+ * refreshes the token.
  */
 export async function enablePushAlerts(): Promise<PushResult> {
-  if (Platform.OS === 'web' || !Device.isDevice) return 'unsupported';
+  if (Platform.OS === 'web') return enableWebPush();
+  if (!Device.isDevice) return 'unsupported';
   if (!supabase) return 'not-configured';
   const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
   if (!projectId) return 'not-configured';

@@ -8,6 +8,7 @@ import {
   DEFAULT_ALERT_PREFS,
   enablePushAlerts,
   loadAlertPrefs,
+  pushState,
   type PushResult,
   saveAlertPrefs,
 } from '@/features/leaderboard/push';
@@ -15,9 +16,11 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
 
 const MESSAGE: Record<PushResult, string> = {
-  enabled: 'Notifications are on for this phone.',
+  enabled: 'Notifications are on for this device.',
   denied: 'Notifications are turned off for this app. Turn them on in Settings, then try again.',
-  unsupported: 'Notifications work in the iPhone and Android app, not in a browser.',
+  unsupported: 'This browser can\u2019t show notifications. Try Chrome, or the iPhone app.',
+  'needs-home-screen':
+    'On iPhone, notifications work in the App Store app, or after adding this site to your Home Screen (Share, then Add to Home Screen) and opening it from there.',
   'not-configured': 'Notifications will work once the app is connected to its server.',
   error: 'Couldn’t turn notifications on. Try again in a moment.',
 };
@@ -29,9 +32,14 @@ export function NotificationSettings() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PushResult | null>(null);
 
-  // Show what this person chose last time.
+  // Show what this person chose last time, and whether this device already has notifications on.
   useEffect(() => {
     let cancelled = false;
+    pushState()
+      .then((state) => {
+        if (!cancelled && state === 'enabled') setResult('enabled');
+      })
+      .catch(() => {});
     loadAlertPrefs()
       .then((saved) => {
         if (saved && !cancelled) setPrefs(saved);

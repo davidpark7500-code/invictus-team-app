@@ -3,14 +3,14 @@
 //
 // - notifies everyone who opted in (profiles.notify_events / notify_resources)
 // - sends at most once per item (claims notified_at atomically)
-// - prunes device tokens Expo reports as no longer registered
+// - sends to the phone apps and to browsers (../_shared/push.ts), pruning dead devices
 //
 // The caller proves itself with the shared secret in "x-notify-secret", checked by
 // public.notify_secret_ok() (service role only). SUPABASE_URL and
 // SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+import { sendPush } from '../_shared/push.ts';
 
 type Kind = 'events' | 'resources';
 
@@ -43,46 +43,12 @@ Deno.serve(async (req) => {
   const prefColumn = table === 'events' ? 'notify_events' : 'notify_resources';
   const { data: recipients } = await db.from('profiles').select('id').eq(prefColumn, true);
   const ids = (recipients ?? []).map((r) => r.id);
-  if (!ids.length) return Response.json({ sent: 0 });
-
-  const { data: tokens } = await db.from('expo_push_tokens').select('token').in('user_id', ids);
-  const list = (tokens ?? []).map((t) => t.token as string);
-  if (!list.length) return Response.json({ sent: 0 });
-
   const slug = (item.slug as string | null) ?? (item.id as string);
   const message =
     table === 'events'
-      ? {
-          title: 'New event',
-          body: `${item.title} · ${formatDay(item.event_date as string)}`,
-          data: { url: `/events/${slug}` },
-        }
-      : {
-          title: 'New in Resources',
-          body: item.title as string,
-          data: { url: `/resources/${slug}` },
-        };
-
-  const dead: string[] = [];
-  let sent = 0;
-  // Expo accepts up to 100 messages per request.
-  for (let i = 0; i < list.length; i += 100) {
-    const chunk = list.slice(i, i + 100);
-    const res = await fetch(EXPO_PUSH_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(chunk.map((to) => ({ to, sound: 'default', ...message }))),
-    });
-    const json = await res.json().catch(() => ({}));
-    const tickets: { status: string; details?: { error?: string } }[] = json?.data ?? [];
-    tickets.forEach((t, j) => {
-      if (t.status === 'ok') sent++;
-      else if (t.details?.error === 'DeviceNotRegistered') dead.push(chunk[j]);
-    });
-  }
-
-  if (dead.length) await db.from('expo_push_tokens').delete().in('token', dead);
-  return Response.json({ sent, pruned: dead.length });
+      ? { title: 'New event', body: `${item.title} · ${formatDay(item.event_date as string)}`, url: `/events/${slug}` }
+      : { title: 'New in Resources', body: item.title as string, url: `/resources/${slug}` };
+  return Response.json(await sendPush(db, ids, message));
 });
 
 /** "Fri, Dec 4" from "2026-12-04". */

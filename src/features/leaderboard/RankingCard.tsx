@@ -1,10 +1,21 @@
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { LinearTransition, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, {
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { Glass } from '@/components/glass/Glass';
 import { Icon } from '@/components/ui/Icon';
+import { Pressable } from '@/components/ui/Pressable';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/tokens';
@@ -82,6 +93,7 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
   const w = statWidth(width);
   const moves = useRankMoves(rows, boardKey);
   const reduce = useReducedMotion();
+  const router = useRouter();
 
   return (
     <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.card, { borderColor: colors.border }]}>
@@ -109,18 +121,23 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
             ]}>
             <Avatar row={row} />
             {/* Names wrap; never truncate. The tinted row marks "you". */}
-            <View style={styles.nameWrap}>
-              <Text style={styles.name} accessibilityLabel={me ? `${row.fullName}, you` : row.fullName}>
-                {row.fullName}
-              </Text>
-              {moves[row.userId] ? <RankUp key={moves[row.userId].stamp} by={moves[row.userId].by} /> : null}
+            <View style={styles.nameCol}>
+              <View style={styles.nameWrap}>
+                <Text style={styles.name} accessibilityLabel={me ? `${row.fullName}, you` : row.fullName}>
+                  {row.fullName}
+                </Text>
+                {moves[row.userId] ? <RankUp key={moves[row.userId].stamp} by={moves[row.userId].by} /> : null}
+              </View>
+              {/* Your own row, no photo yet: a quiet nudge (most of the team has initials only). */}
+              {me && !row.photoUrl ? (
+                <Pressable accessibilityRole="button" onPress={() => router.push('/add-photo')} hitSlop={8} style={styles.addPhoto}>
+                  <Icon name="photo" size={12} color={colors.brandText} />
+                  <Text style={[styles.addPhotoText, { color: colors.brandText }]}>Add your photo</Text>
+                </Pressable>
+              ) : null}
             </View>
-            <Text style={[styles.stat, { width: w, color: row.memberships ? colors.brandText : colors.textTertiary }]}>
-              {row.memberships}
-            </Text>
-            <Text style={[styles.stat, { width: w, color: row.orders ? colors.blueText : colors.textTertiary }]}>
-              {row.orders}
-            </Text>
+            <Text style={[styles.stat, { width: w, color: row.memberships ? colors.brandText : colors.textTertiary }]}>{row.memberships}</Text>
+            <Text style={[styles.stat, { width: w, color: row.orders ? colors.blueText : colors.textTertiary }]}>{row.orders}</Text>
             <Text style={[styles.stat, styles.total, { width: w + PTS_EXTRA, color: row.points ? colors.text : colors.textTertiary }]}>
               {row.points}
             </Text>
@@ -156,6 +173,8 @@ function RankUp({ by }: { by: number }) {
 }
 
 const styles = StyleSheet.create({
+  addPhoto: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 3 },
+  addPhotoText: { fontSize: 13, fontWeight: '600' },
   card: { borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', paddingBottom: Spacing.xs },
   header: {
     flexDirection: 'row',
@@ -189,7 +208,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { fontSize: 11, fontWeight: '800', lineHeight: 13, fontVariant: ['tabular-nums'] },
-  nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: Spacing.xs },
+  nameCol: { flex: 1, paddingRight: Spacing.xs },
+  nameWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, fontSize: 15, fontWeight: '600', lineHeight: 19 },
   rankUp: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
   rankUpText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },

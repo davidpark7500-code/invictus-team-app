@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -13,11 +13,13 @@ import { useAuth } from '@/lib/AuthProvider';
 import { Spacing } from '@/theme/tokens';
 
 /**
- * Shown once, after someone signs in without a photo (see usePhotoPrompt). They can add
- * one later from the Account screen.
+ * Shown once after someone signs in without a photo (usePhotoPrompt), again now and then right
+ * after they log a sale (useEngagementPrompts, `after=sale`), and from "Add your photo" on their
+ * own Ranking row. They can also add one from the Account screen.
  */
 export default function AddPhotoScreen() {
   const router = useRouter();
+  const { after } = useLocalSearchParams<{ after?: string }>();
   const { session, setPhotoUrl } = useAuth();
   const { name } = useAccount();
   const [busy, setBusy] = useState(false);
@@ -43,10 +45,12 @@ export default function AddPhotoScreen() {
       <View style={styles.top}>
         <MyAvatar size={120} />
         <Text variant="title1" style={styles.center}>
-          Add your photo
+          {after === 'sale' ? 'Put a face on that sale' : 'Add your photo'}
         </Text>
         <Text variant="body" color="textSecondary" style={styles.center}>
-          It shows beside {name} on the Leaderboard, so the team can put a face to every sale.
+          {after === 'sale'
+            ? `Your sale just went up in Live activity. With a photo, the team sees ${name} on the podium and in the feed, not just initials.`
+            : `It shows beside ${name} on the Leaderboard, so the team can put a face to every sale.`}
         </Text>
       </View>
       {error ? (

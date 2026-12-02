@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
+import { noteEngaged } from '@/features/account/engagement';
 
 import { type BoardRow, type SaleKind } from './rank';
 
@@ -134,7 +135,9 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
 export async function logSale(kind: SaleKind): Promise<string | null> {
   if (!supabase) return 'Not connected.';
   const { error } = await supabase.from('sales').insert({ kind, sale_date: localDate() });
-  return error ? friendly(error.message) : null;
+  if (error) return friendly(error.message);
+  noteEngaged('sale');
+  return null;
 }
 
 /** Gives (or takes back) your kudos on a teammate's sale. Returns an error message, or null. */
@@ -142,9 +145,14 @@ export async function setKudos(saleId: string, on: boolean): Promise<string | nu
   if (!supabase) return null;
   const { error } = on
     ? await supabase.from('sale_kudos').insert({ sale_id: saleId })
-    : await supabase.from('sale_kudos').delete().eq('sale_id', saleId).eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '');
+    : await supabase
+        .from('sale_kudos')
+        .delete()
+        .eq('sale_id', saleId)
+        .eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '');
   // Tapping twice quickly can try to add it again: that's fine.
   if (error && !/duplicate key/i.test(error.message)) return friendly(error.message);
+  if (on) noteEngaged('kudos');
   return null;
 }
 
