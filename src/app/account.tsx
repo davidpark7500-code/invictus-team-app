@@ -13,7 +13,7 @@ import { Text } from '@/components/ui/Text';
 import { DeleteAccount } from '@/features/account/DeleteAccount';
 import { EditNameSheet } from '@/features/account/EditNameSheet';
 import { countNewFeedback } from '@/features/account/feedback';
-import { countPendingSubmissions } from '@/features/admin/submissions';
+import { countPendingSubmissions, countUsers } from '@/features/admin/submissions';
 import { useSquareCrop } from '@/components/media/SquareCropper';
 import { MyAvatar } from '@/features/account/MyAvatar';
 import { chooseProfilePhoto, removeProfilePhoto } from '@/features/account/profilePhoto';
@@ -46,6 +46,7 @@ export default function AccountScreen() {
   const [newFeedback, setNewFeedback] = useState(0);
   // Admins: editors' changes waiting for approval.
   const [waiting, setWaiting] = useState(0);
+  const [userCount, setUserCount] = useState(0);
   useEffect(() => {
     if (role !== 'admin') return;
     let cancelled = false;
@@ -54,6 +55,9 @@ export default function AccountScreen() {
       .catch(() => {});
     countPendingSubmissions()
       .then((n) => !cancelled && setWaiting(n))
+      .catch(() => {});
+    countUsers()
+      .then((n) => !cancelled && setUserCount(n))
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -138,9 +142,15 @@ export default function AccountScreen() {
                 variant="glass"
                 onPress={() => router.push('/review')}
               />
-              <Button label="Team access (editors)" icon="list" variant="glass" onPress={() => router.push('/team-access')} />
+              <Button
+                label={userCount ? `App users · ${userCount}` : 'App users'}
+                icon="list"
+                variant="glass"
+                onPress={() => router.push('/users')}
+              />
               <Text variant="caption" color="textTertiary">
-                Editors add and change events and resources; nothing they send goes live until you approve it.
+                See everyone in the app and change their role. Editors add and change events and resources; nothing they send goes live until you
+                approve it.
               </Text>
             </View>
           </Card>

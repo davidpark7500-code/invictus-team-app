@@ -105,17 +105,38 @@ export async function withdrawSubmission(id: string): Promise<string | null> {
   return error ? error.message : null;
 }
 
-// ---------------------------------------------------------------- team access
+// ---------------------------------------------------------------- app users
 
-export type Member = { id: string; full_name: string; email: string; role: 'member' | 'editor' | 'admin' };
+export type UserRole = 'member' | 'editor' | 'admin';
 
-export async function loadMembers(): Promise<Member[]> {
-  if (!supabase) return [];
-  const { data } = await supabase.rpc('admin_list_members');
-  return ((data ?? []) as Member[]).sort((a, b) => a.full_name.localeCompare(b.full_name));
+export type AppUser = {
+  id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+  photo_url: string | null;
+  created_at: string;
+  last_sign_in_at: string | null;
+  total_sales: number;
+};
+
+/** Admins: everyone with an account (admin_list_users, migration 0027). Null if it couldn't load. */
+export async function loadUsers(): Promise<AppUser[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('admin_list_users');
+  if (error) return null;
+  return (data ?? []) as AppUser[];
 }
 
-export async function setMemberRole(id: string, role: 'member' | 'editor'): Promise<string | null> {
+/** How many people have an account (everyone signed in can count profiles). */
+export async function countUsers(): Promise<number> {
+  if (!supabase) return 0;
+  const { count } = await supabase.from('profiles').select('id', { count: 'exact', head: true });
+  return count ?? 0;
+}
+
+/** Admins: set someone's role. The server stops you changing your own or removing the last admin. */
+export async function setUserRole(id: string, role: UserRole): Promise<string | null> {
   if (!supabase) return 'Not connected to the server.';
   const { error } = await supabase.rpc('admin_set_role', { p_user: id, p_role: role });
   return error ? error.message : null;
