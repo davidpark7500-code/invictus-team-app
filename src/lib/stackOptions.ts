@@ -39,5 +39,12 @@ export function stackScreenOptions(
     headerLargeTitleStyle: { color: colors.text },
     headerStyle: { backgroundColor: 'transparent' },
     contentStyle: { backgroundColor: 'transparent' },
+    // Android fades a new page in over the old one, so with see-through pages both showed at
+    // once for half a second (text on text). There, each page gets the app's solid background
+    // (the same colour that was behind it) and slides in from the right.
+    ...(Platform.OS === 'android' && {
+      animation: 'slide_from_right' as const,
+      contentStyle: { backgroundColor: colors.background },
+    }),
   };
 }
