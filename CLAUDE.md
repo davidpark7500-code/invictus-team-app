@@ -91,6 +91,11 @@ claims ([Certain] / [Likely] / [Guessing]), no filler praise.
   editors' uploads still wait for approval. Uses expo-document-picker (native): phones get it
   from app 1.0.1; older installs that receive the code over the air see an "update the app"
   message (`canPickPdf()` checks for the native module). Web works as soon as it's deployed.
+- **Editors edit profiles with approval (owner, Dec 2026, migration 0030):** editors open the
+  same profile editor as admins (names, pin, bio, photos), but Save becomes "Send for approval"
+  and the change goes to `content_submissions` (kind `profile`, `target_id` = the team_profiles
+  uuid, not the slug). Their photos upload straight to `team-photos` (editor insert policy) and
+  only show once approved. Approving copies just those fields; editors can't add profiles.
 - **Admin editing in the app (owner, Nov 2026):** admins see Edit profile on each profile
   (photo, names, pin, Founders/Qual, bio). Photos go to the public `team-photos` bucket (admins
   write; migrations 0009/0010), resized to 900px JPEG, a new file per upload. Saves update

@@ -1,7 +1,7 @@
 // Supabase Edge Function: push a notification when a new event or resource is published,
 // or tell the admins a member sent a photo to Invictus Culture, sent feedback, or (editors) sent
-// an event or resource for approval, and tell the editor when it's decided.
-// Called by database triggers (migrations 0007, 0023, 0025, 0026) with { table: 'events' |
+// an event, resource or profile change for approval, and tell the editor when it's decided.
+// Called by database triggers (migrations 0007, 0023, 0025, 0026, 0030) with { table: 'events' |
 // 'resources' | 'culture_items' | 'feedback' | 'content_submissions', id }.
 //
 // - notifies everyone who opted in (profiles.notify_events / notify_resources)
@@ -103,11 +103,11 @@ async function feedbackAlert(db: SupabaseClient, id: string) {
   );
 }
 
-/** An editor sent an event or resource for approval (to the admins), or it was decided (to the editor). */
+/** An editor sent an event, resource or profile change for approval (to the admins), or it was decided (to the editor). */
 async function submissionDecisionAlert(db: SupabaseClient, id: string) {
   const { data: item } = await db.from('content_submissions').select('kind, target_id, title, status, note, submitted_by').eq('id', id).maybeSingle();
   if (!item) return { skipped: 'not found' };
-  const thing = item.kind === 'event' ? 'event' : 'resource';
+  const thing = item.kind === 'event' ? 'an event' : item.kind === 'profile' ? 'a profile' : 'a resource';
   if (item.status === 'pending') {
     const [{ data: sender }, { data: admins }] = await Promise.all([
       db.from('profiles').select('full_name').eq('id', item.submitted_by).maybeSingle(),
@@ -117,7 +117,7 @@ async function submissionDecisionAlert(db: SupabaseClient, id: string) {
       db,
       (admins ?? []).map((a) => a.id as string),
       {
-        title: `${item.target_id ? `Change to an ${thing}` : `New ${thing}`} to approve`,
+        title: `${item.target_id ? `Change to ${thing}` : `New ${thing.replace(/^an? /, '')}`} to approve`,
         body: `${sender?.full_name ?? 'An editor'}: ${item.title}`,
         url: '/review',
       },
@@ -127,9 +127,14 @@ async function submissionDecisionAlert(db: SupabaseClient, id: string) {
   let url = '/review';
   if (approved && item.target_id) {
     // The app links to an item by its slug when it has one.
-    const table = item.kind === 'event' ? 'events' : 'resources';
-    const { data: target } = await db.from(table).select('id, slug, published').eq('id', item.target_id).maybeSingle();
-    if (target?.published) url = `/${table}/${target.slug ?? target.id}`;
+    if (item.kind === 'profile') {
+      const { data: target } = await db.from('team_profiles').select('id, slug').eq('id', item.target_id).maybeSingle();
+      if (target) url = `/profiles/${target.slug ?? target.id}`;
+    } else {
+      const table = item.kind === 'event' ? 'events' : 'resources';
+      const { data: target } = await db.from(table).select('id, slug, published').eq('id', item.target_id).maybeSingle();
+      if (target?.published) url = `/${table}/${target.slug ?? target.id}`;
+    }
   }
   return sendPush(db, [item.submitted_by as string], {
     title: approved ? 'Approved' : 'Not approved',

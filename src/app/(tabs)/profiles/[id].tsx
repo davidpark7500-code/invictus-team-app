@@ -51,7 +51,7 @@ export default function ProfileDetailScreen() {
         />
       ) : null}
 
-      {role === 'admin' ? (
+      {role === 'admin' || role === 'editor' ? (
         <Button label="Edit profile" icon="edit" variant="glass" onPress={() => router.push(`/profiles/edit/${profile.id}`)} />
       ) : null}
 

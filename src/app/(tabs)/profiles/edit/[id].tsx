@@ -10,6 +10,7 @@ import { Text } from '@/components/ui/Text';
 import { useContent } from '@/data/content';
 import type { Profile } from '@/data/types';
 import { Icon } from '@/components/ui/Icon';
+import { submitProfile } from '@/features/admin/submissions';
 import { pickAndUploadPhotos, type ProfileEdits, saveProfile } from '@/features/profiles/editProfile';
 import { pinLabel, ProfileAvatar } from '@/features/profiles/ProfileAvatar';
 import { useAuth } from '@/lib/AuthProvider';
@@ -17,8 +18,9 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { Radius, Spacing } from '@/theme/tokens';
 
 /**
- * Admins edit a team profile here: photo, names, pin and bio. Saved changes go
- * to the database, and everyone sees them the next time they open the app.
+ * Admins and editors edit a team profile here: photo, names, pin and bio. An admin's changes go
+ * to the database, and everyone sees them the next time they open the app. An editor's go to
+ * an admin to approve first (Review, migration 0030).
  */
 export default function EditProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,10 +28,10 @@ export default function EditProfileScreen() {
   const { role } = useAuth();
   const profile = profiles.find((p) => p.id === id);
 
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'editor') {
     return (
       <Screen>
-        <Text color="textSecondary">Only admins can edit profiles.</Text>
+        <Text color="textSecondary">Only admins and editors can edit profiles.</Text>
       </Screen>
     );
   }
@@ -47,6 +49,8 @@ function Editor({ profile }: { profile: Profile }) {
   const router = useRouter();
   const { colors } = useTheme();
   const { refresh } = useContent();
+  const editor = useAuth().role === 'editor';
+  const [sent, setSent] = useState(false);
   const [edits, setEdits] = useState<ProfileEdits>({
     first_names: profile.firstNames,
     last_name: profile.lastName,
@@ -136,7 +140,7 @@ function Editor({ profile }: { profile: Profile }) {
       {/* Cropping is one photo at a time; this skips it for a batch. */}
       <Pressable accessibilityRole="button" disabled={!!uploading} onPress={() => addPhotos(false)} hitSlop={8}>
         <Text variant="footnote" color="textSecondary" style={styles.center}>
-          You can crop and zoom each photo before it’s added, then tap Save at the bottom. Adding several at once?{' '}
+          You can crop and zoom each photo before it’s added, then tap {editor ? 'Send for approval' : 'Save'} at the bottom. Adding several at once?{' '}
           <Text variant="footnote" color="brandText">
             Pick several (no cropping)
           </Text>
@@ -191,33 +195,48 @@ function Editor({ profile }: { profile: Profile }) {
           {message}
         </Text>
       ) : null}
-      <Button
-        label="Save"
-        icon="check"
-        loading={saving}
-        disabled={!!uploading || !edits.first_names.trim() || !edits.last_name.trim()}
-        onPress={async () => {
-          setSaving(true);
-          setMessage(null);
-          const error = await saveProfile(profile.id, {
-            ...edits,
-            first_names: edits.first_names.trim(),
-            last_name: edits.last_name.trim(),
-            pin: edits.pin.trim(),
-            bio: edits.bio.trim(),
-          });
-          if (error) {
+      {sent ? (
+        <>
+          <Text variant="subheadline" color="success" style={styles.center}>
+            Sent for approval. The profile changes once an admin approves it; you’ll get a notification.
+          </Text>
+          <Button label="Done" icon="check" onPress={() => router.back()} />
+        </>
+      ) : (
+        <Button
+          label={editor ? 'Send for approval' : 'Save'}
+          icon="check"
+          loading={saving}
+          disabled={!!uploading || !edits.first_names.trim() || !edits.last_name.trim()}
+          onPress={async () => {
+            setSaving(true);
+            setMessage(null);
+            const cleaned = {
+              ...edits,
+              first_names: edits.first_names.trim(),
+              last_name: edits.last_name.trim(),
+              pin: edits.pin.trim(),
+              bio: edits.bio.trim(),
+            };
+            const error = await (editor ? submitProfile : saveProfile)(profile.id, cleaned);
+            if (error) {
+              setSaving(false);
+              setMessage(error);
+              return;
+            }
+            if (editor) {
+              setSaving(false);
+              setSent(true);
+              return;
+            }
+            await refresh();
             setSaving(false);
-            setMessage(error);
-            return;
-          }
-          await refresh();
-          setSaving(false);
-          router.back();
-        }}
-      />
+            router.back();
+          }}
+        />
+      )}
       <Text variant="caption" color="textTertiary" style={styles.center}>
-        Everyone sees your changes the next time they open the app.
+        {editor ? 'An admin checks your changes before the team sees them.' : 'Everyone sees your changes the next time they open the app.'}
       </Text>
     </Screen>
   );

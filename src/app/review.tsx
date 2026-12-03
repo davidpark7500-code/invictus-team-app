@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Image } from 'expo-image';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -96,7 +97,7 @@ function SubmissionCard({ item, isAdmin, onDone }: { item: Submission; isAdmin: 
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const lines = describeSubmission(item);
-  const what = `${item.target_id ? 'Change to' : 'New'} ${item.kind === 'event' ? 'event' : 'resource'}`;
+  const what = `${item.target_id ? 'Change to' : 'New'} ${item.kind}`;
 
   const run = async (key: string, work: () => Promise<string | null>) => {
     setBusy(key);
@@ -136,6 +137,19 @@ function SubmissionCard({ item, isAdmin, onDone }: { item: Submission; isAdmin: 
                   </Text>
                 ) : null}
                 <Text variant="subheadline">{l.to}</Text>
+                {l.photos?.length ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs}>
+                    {l.photos.map((uri, i) => (
+                      <Image
+                        key={uri}
+                        source={{ uri }}
+                        contentFit="cover"
+                        style={[styles.thumb, i === 0 && { borderColor: colors.brand, borderWidth: 2 }]}
+                        accessibilityLabel={i === 0 ? 'Main photo' : `Photo ${i + 1}`}
+                      />
+                    ))}
+                  </ScrollView>
+                ) : null}
               </View>
             ))}
           </View>
@@ -205,6 +219,8 @@ function SubmissionCard({ item, isAdmin, onDone }: { item: Submission; isAdmin: 
 }
 
 const styles = StyleSheet.create({
+  thumbs: { gap: Spacing.sm, paddingTop: Spacing.xs },
+  thumb: { width: 64, height: 64, borderRadius: Radius.sm },
   content: { paddingTop: Spacing.xl },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { paddingHorizontal: Spacing.xs, letterSpacing: 0.6, marginTop: Spacing.sm },

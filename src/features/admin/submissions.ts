@@ -1,14 +1,17 @@
 import { supabase } from '@/lib/supabase';
 
+import type { ProfileEdits } from '@/features/profiles/editProfile';
+
 import type { EventRow, ResourceRow } from './adminContent';
 
 /**
  * Editors (a second tier of admin, migration 0026) use the same Add / Edit screens as admins,
  * but their saves land here for an admin to approve before the team sees anything.
- * Approving copies the fields into events / resources on the server (approve_submission).
+ * Approving copies the fields into events / resources / team_profiles on the server
+ * (approve_submission). Profile changes came later (migration 0030).
  */
 
-export type SubmissionKind = 'event' | 'resource';
+export type SubmissionKind = 'event' | 'resource' | 'profile';
 export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
 
 export type Submission = {
@@ -50,6 +53,15 @@ export async function submitResource(row: ResourceRow): Promise<string | null> {
   return send('resource', id ?? null, fields, fields.title);
 }
 
+/** An editor's changes to a team profile (names, pin, bio, photos). New photos are already uploaded. */
+export async function submitProfile(profileSlug: string, edits: ProfileEdits): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  // The app knows a profile by its slug; the server approves against its id.
+  const { data: target } = await supabase.from('team_profiles').select('id').eq('slug', profileSlug).maybeSingle();
+  if (!target) return 'Couldn’t find that profile. Check your connection and try again.';
+  return send('profile', target.id as string, { ...edits, photo_url: edits.photos[0] ?? null }, `${edits.first_names} ${edits.last_name}`);
+}
+
 async function send(kind: SubmissionKind, targetId: string | null, data: object, title: string): Promise<string | null> {
   if (!supabase) return 'Not connected to the server.';
   const { error } = await supabase.from('content_submissions').insert({ kind, target_id: targetId, data, title });
@@ -64,13 +76,17 @@ export async function loadSubmissions(): Promise<Submission[]> {
   const people = [...new Set(rows.map((r) => r.submitted_by))];
   const events = rows.filter((r) => r.kind === 'event' && r.target_id && r.status === 'pending').map((r) => r.target_id!);
   const resources = rows.filter((r) => r.kind === 'resource' && r.target_id && r.status === 'pending').map((r) => r.target_id!);
-  const [names, ev, res] = await Promise.all([
+  const teamProfiles = rows.filter((r) => r.kind === 'profile' && r.target_id && r.status === 'pending').map((r) => r.target_id!);
+  const [names, ev, res, team] = await Promise.all([
     people.length ? supabase.from('profiles').select('id, full_name').in('id', people) : Promise.resolve({ data: [] }),
     events.length ? supabase.from('events').select('*').in('id', events) : Promise.resolve({ data: [] }),
     resources.length ? supabase.from('resources').select('*').in('id', resources) : Promise.resolve({ data: [] }),
+    teamProfiles.length ? supabase.from('team_profiles').select('*').in('id', teamProfiles) : Promise.resolve({ data: [] }),
   ]);
   const nameOf = new Map(((names.data ?? []) as { id: string; full_name: string }[]).map((p) => [p.id, p.full_name]));
-  const current = new Map([...((ev.data ?? []) as { id: string }[]), ...((res.data ?? []) as { id: string }[])].map((r) => [r.id, r]));
+  const current = new Map(
+    [ev, res, team].flatMap((q) => (q.data ?? []) as { id: string }[]).map((r) => [r.id, r]),
+  );
   return rows
     .map((r) => ({
       ...r,
@@ -162,10 +178,16 @@ const LABELS: Record<string, string> = {
   url: 'Link',
   storage_path: 'File',
   speaker: 'Speaker',
+  first_names: 'First names',
+  last_name: 'Last name',
+  pin: 'Pin',
+  bio: 'Bio',
+  photos: 'Photos',
 };
 
 function show(value: unknown): string {
   if (value === null || value === undefined || value === '') return '(empty)';
+  if (Array.isArray(value)) return value.length ? `${value.length} photo${value.length === 1 ? '' : 's'}` : 'No photos';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   const text = String(value);
   if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
@@ -174,12 +196,37 @@ function show(value: unknown): string {
   return text;
 }
 
+export type ChangeLine = { label: string; from?: string; to: string; photos?: string[] };
+
 /** The lines to show an admin: every field for something new, only what changes otherwise. */
-export function describeSubmission(s: Submission): { label: string; from?: string; to: string }[] {
+export function describeSubmission(s: Submission): ChangeLine[] {
   const keys = Object.keys(LABELS).filter((k) => k in s.data && k !== 'sort_order');
+  // `from` is left out for something new; photos also carry the new list, for thumbnails.
+  const line = (k: string, from?: unknown): ChangeLine => {
+    const to = s.data[k];
+    const base = from === undefined ? { label: LABELS[k] } : { label: LABELS[k], from: show(from) };
+    if (k === 'photos' && Array.isArray(to)) {
+      const before = Array.isArray(from) ? (from as string[]) : null;
+      return { ...base, to: photoChange(to as string[], before), photos: to as string[] };
+    }
+    return { ...base, to: show(to) };
+  };
   if (!s.target_id || !s.current)
-    return keys.filter((k) => s.data[k] !== null && s.data[k] !== '').map((k) => ({ label: LABELS[k], to: show(s.data[k]) }));
-  return keys
-    .filter((k) => show(s.data[k]) !== show(s.current![k]))
-    .map((k) => ({ label: LABELS[k], from: show(s.current![k]), to: show(s.data[k]) }));
+    return keys.filter((k) => s.data[k] !== null && s.data[k] !== '').map((k) => line(k));
+  const changed = (k: string) =>
+    k === 'photos'
+      ? JSON.stringify(s.data[k] ?? []) !== JSON.stringify(s.current![k] ?? [])
+      : show(s.data[k]) !== show(s.current![k]);
+  return keys.filter(changed).map((k) => line(k, s.current![k] ?? null));
+}
+
+/** "3 photos: 1 new, 1 removed", or what changed when it's the same photos. */
+function photoChange(next: string[], before?: string[] | null): string {
+  const count = show(next);
+  if (!before) return count;
+  const added = next.filter((u) => !before.includes(u)).length;
+  const removed = before.filter((u) => !next.includes(u)).length;
+  const parts = [added && `${added} new`, removed && `${removed} removed`].filter(Boolean);
+  if (parts.length) return `${count}: ${parts.join(', ')}`;
+  return next[0] !== before[0] ? `${count}: new main photo` : `${count}: new order`;
 }
