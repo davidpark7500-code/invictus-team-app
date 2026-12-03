@@ -1,3 +1,5 @@
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { use } from 'react';
 import { Platform, ScrollView, type ScrollViewProps, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +26,12 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
   const tabTop = useTabRootScroll();
   const glow = useScreenGlowStyle();
   const bottom = (Platform.OS === 'ios' ? 0 : insets.bottom + 80) + (playerInset ? 72 : 0);
+  // Android has no automatic inset: start below the see-through header (its height includes the
+  // status bar), or below the status bar when a screen has no header. A screen's own paddingTop
+  // is added on top, so a profile photo no longer sits under the clock and the back arrow.
+  const headerHeight = use(HeaderHeightContext) ?? 0;
+  const ownTop = StyleSheet.flatten(contentContainerStyle)?.paddingTop;
+  const androidTop = Math.max(headerHeight, insets.top) + (typeof ownTop === 'number' ? ownTop : Spacing.lg);
 
   return (
     // The ScrollView must be the screen's first view, or iOS won't shrink the tab bar on
@@ -38,11 +46,11 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
           tabRoot
             ? { paddingTop: tabTop.paddingTop }
             : [
-                Platform.OS === 'android' && { paddingTop: insets.top + Spacing.lg },
                 Platform.OS === 'web' && { paddingTop: Spacing.xl },
               ],
           { paddingBottom: bottom + Spacing.xl },
           contentContainerStyle,
+          !tabRoot && Platform.OS === 'android' && { paddingTop: androidTop },
         ]}
         {...rest}>
         <View style={styles.column}>{children}</View>
