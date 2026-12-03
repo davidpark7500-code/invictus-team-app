@@ -1,5 +1,7 @@
+import { requireOptionalNativeModule } from 'expo';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 import { orderSections, parseSectionOrder, SECTION_ORDER_KEY } from '@/data/content';
 import type { EventType, ResourceKind } from '@/data/types';
@@ -235,6 +237,69 @@ export async function pickAndUploadResourceImage(): Promise<ResourceImageResult>
     return { path, previewUri: saved.uri };
   } catch {
     return { error: 'That image couldn’t be uploaded. Try again.' };
+  }
+}
+
+// ---------------------------------------------------------------- resource PDFs
+
+/** The "resources" bucket's own limit (migration 0005). */
+const MAX_PDF_BYTES = 52428800;
+
+export type ResourcePdfResult = { path?: string; name?: string; cancelled?: boolean; error?: string };
+
+/**
+ * The file picker is a native module that phones have from app 1.0.1. Older installs get an
+ * update message instead of a crash when they receive this code as an over-the-air update.
+ */
+export function canPickPdf(): boolean {
+  return Platform.OS === 'web' || !!requireOptionalNativeModule('ExpoDocumentPicker');
+}
+
+/**
+ * Pick a PDF from Files (phone) or the computer (web) and upload it to the private "resources"
+ * bucket, so admins and editors no longer need a Dropbox link. Returns its storage path; the
+ * resource points at it through `storage_path` and opens it with a short-lived signed link.
+ */
+export async function pickAndUploadResourcePdf(): Promise<ResourcePdfResult> {
+  if (!supabase) return { error: 'Not connected to the server.' };
+  if (!canPickPdf()) return { error: 'Update the app from the App Store or Google Play to upload PDFs, or paste a link for now.' };
+  const DocumentPicker = await import('expo-document-picker');
+  const picked = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true, multiple: false, base64: false });
+  if (picked.canceled || !picked.assets?.[0]) return { cancelled: true };
+  const asset = picked.assets[0];
+  if (!/pdf/i.test(asset.mimeType ?? '') && !/\.pdf$/i.test(asset.name)) return { error: 'Choose a PDF file.' };
+  const size = asset.size ?? asset.file?.size;
+  if (size && size > MAX_PDF_BYTES) return { error: 'That PDF is over 50 MB. Make it smaller or use a Dropbox link.' };
+
+  // Keeps the file's own name (made safe for a web address) so a shared copy is still recognisable.
+  const base = asset.name.replace(/\.pdf$/i, '').normalize('NFKD').replace(/[^A-Za-z0-9_]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'file';
+  const path = `pdfs/${Date.now()}-${base}.pdf`;
+  try {
+    if (Platform.OS === 'web') {
+      if (!asset.file) return { error: 'That PDF couldn’t be read. Try again.' };
+      const { error } = await supabase.storage.from('resources').upload(path, asset.file, { contentType: 'application/pdf', upsert: false });
+      if (error) return { error: error.message };
+    } else {
+      const { data: auth } = await supabase.auth.getSession();
+      const token = auth.session?.access_token;
+      if (!token) return { error: 'Sign in again, then try once more.' };
+      // Streams the file from disk, so a big PDF never has to fit in memory.
+      const { uploadAsync, FileSystemUploadType } = await import('expo-file-system/legacy');
+      const res = await uploadAsync(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/resources/${path}`, asset.uri, {
+        httpMethod: 'POST',
+        uploadType: FileSystemUploadType.BINARY_CONTENT,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+          'Content-Type': 'application/pdf',
+          'x-upsert': 'false',
+        },
+      });
+      if (res.status >= 300) return { error: 'That PDF couldn’t be uploaded. Try again.' };
+    }
+    return { path, name: asset.name };
+  } catch {
+    return { error: 'That PDF couldn’t be uploaded. Try again.' };
   }
 }
 

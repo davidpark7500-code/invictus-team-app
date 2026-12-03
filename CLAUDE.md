@@ -85,6 +85,12 @@ claims ([Certain] / [Likely] / [Guessing]), no filler praise.
   each time the app comes to the front, keeps the last copy on the phone, and falls back to
   `mock.ts`. Code changes reach phones with `eas update --channel production --environment
   production` (EAS Update); bump `version` in app.json whenever native modules change.
+- **PDF upload in the resource editor (owner, Dec 2026):** admins and editors pick a PDF
+  (Type: PDF > Choose PDF) instead of pasting a Dropbox link. It goes to the private
+  `resources` bucket under `pdfs/` (50 MB limit) and the resource's `storage_path` points at it;
+  editors' uploads still wait for approval. Uses expo-document-picker (native): phones get it
+  from app 1.0.1; older installs that receive the code over the air see an "update the app"
+  message (`canPickPdf()` checks for the native module). Web works as soon as it's deployed.
 - **Admin editing in the app (owner, Nov 2026):** admins see Edit profile on each profile
   (photo, names, pin, Founders/Qual, bio). Photos go to the public `team-photos` bucket (admins
   write; migrations 0009/0010), resized to 900px JPEG, a new file per upload. Saves update

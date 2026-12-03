@@ -12,6 +12,7 @@ import {
   deleteRow,
   loadResource,
   pickAndUploadResourceImage,
+  pickAndUploadResourcePdf,
   removeResourceFile,
   type ResourceRow,
   saveResource,
@@ -89,8 +90,8 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
   const { colors } = useTheme();
   const startsAsImage = isImageUrl(initial.url) || IMAGE_FILE.test(initial.storage_path ?? '');
   const [kind, setKind] = useState<EditorKind>(startsAsImage ? 'image' : initial.kind);
-  // A picture uploaded on this screen (saved to the resource when you tap Save).
-  const [upload, setUpload] = useState<{ path: string; previewUri: string } | null>(null);
+  // A picture or PDF uploaded on this screen (saved to the resource when you tap Save).
+  const [upload, setUpload] = useState<{ path: string; previewUri?: string; name?: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   // What the resource shows now: the stored file's signed link, or its link.
   const currentUrl = resources.find((r) => r.id === initial.id)?.url;
@@ -112,7 +113,11 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
     if (!sectionName) return setMessage('Name the new section.');
     const link = url.trim();
     if (link && !/^https?:\/\//i.test(link)) return setMessage('Links start with https://');
-    if (!link && !hasFile && !upload) return setMessage(kind === 'image' ? 'Choose an image, or paste a link to one.' : 'Add the link people open.');
+    if (!link && !hasFile && !upload) {
+      if (kind === 'image') return setMessage('Choose an image, or paste a link to one.');
+      if (kind === 'pdf') return setMessage('Choose a PDF, or paste a link to one.');
+      return setMessage('Add the link people open.');
+    }
 
     setBusy(true);
     const error = await (editor ? submitResource : saveResource)({
@@ -172,7 +177,19 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
           Quick Links also show on the Home screen.
         </Text>
       ) : null}
-      <Choices label="Type" options={KINDS} value={kind} onChange={setKind} />
+      <Choices
+        label="Type"
+        options={KINDS}
+        value={kind}
+        onChange={(next) => {
+          // An image picked for the Image type isn't a PDF, and the other way round.
+          if (upload && next !== kind) {
+            removeResourceFile(upload.path);
+            setUpload(null);
+          }
+          setKind(next);
+        }}
+      />
       {kind === 'image' ? (
         <View style={styles.imageBlock}>
           {preview ? (
@@ -201,11 +218,39 @@ function Editor({ initial, isNew }: { initial: ResourceRow; isNew: boolean }) {
           </Text>
         </View>
       ) : null}
+      {kind === 'pdf' ? (
+        <View style={styles.imageBlock}>
+          <Button
+            label={uploading ? 'Uploading…' : upload || hasFile ? 'Replace PDF' : 'Choose PDF'}
+            icon="pdf"
+            variant="glass"
+            loading={uploading}
+            disabled={busy || uploading}
+            onPress={async () => {
+              setMessage(null);
+              setUploading(true);
+              const result = await pickAndUploadResourcePdf();
+              setUploading(false);
+              if (result.error) return setMessage(result.error);
+              if (result.path) {
+                if (upload) removeResourceFile(upload.path);
+                setUpload({ path: result.path, name: result.name });
+                setUrl('');
+              }
+            }}
+          />
+          <Text variant="caption" color="textTertiary" style={styles.note}>
+            {upload
+              ? `${upload.name ?? 'PDF'} uploaded. Tap ${editor ? 'Send for approval' : isNew ? 'Add resource' : 'Save'} to use it.`
+              : 'Pick it from your phone or computer, up to 50 MB. Only signed-in team members can open it.'}
+          </Text>
+        </View>
+      ) : null}
       <Field
-        label={kind === 'image' ? 'Or an image link' : 'Link'}
+        label={kind === 'image' ? 'Or an image link' : kind === 'pdf' ? 'Or a link' : 'Link'}
         value={url}
         onChangeText={setUrl}
-        placeholder={hasFile ? 'Uses the file stored in the app' : 'https://'}
+        placeholder={upload ? 'Uses the file you just uploaded' : hasFile ? 'Uses the file stored in the app' : 'https://'}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
