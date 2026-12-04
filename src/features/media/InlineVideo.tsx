@@ -108,6 +108,8 @@ const styles = StyleSheet.create({
     paddingLeft: 4, // the triangle's visual centre sits left of its box
     boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
   },
-  coverLabel: { color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
+  // Full width and centred: Android measures this line before applying the bold weight, so at its
+  // own width the last word ("play") was cut off.
+  coverLabel: { alignSelf: 'stretch', textAlign: 'center', color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
   pending: { alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.lg },
 });
