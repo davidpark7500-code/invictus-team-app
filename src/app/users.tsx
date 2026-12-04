@@ -9,7 +9,7 @@ import { Pressable } from '@/components/ui/Pressable';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { confirmDestructive } from '@/features/admin/form';
-import { type AppUser, loadUsers, setUserRole, type UserRole } from '@/features/admin/submissions';
+import { type AppUser, loadUsers, removeUser, setUserRole, type UserRole } from '@/features/admin/submissions';
 import { initialsOf } from '@/features/leaderboard/rank';
 import { useAuth } from '@/lib/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -77,6 +77,10 @@ export default function UsersScreen() {
   }
 
   const changed = (id: string, next: UserRole) => setUsers((list) => list?.map((u) => (u.id === id ? { ...u, role: next } : u)) ?? list);
+  const removed = (id: string) => {
+    setOpen(null);
+    setUsers((list) => list?.filter((u) => u.id !== id) ?? list);
+  };
 
   return (
     <Screen
@@ -159,6 +163,7 @@ export default function UsersScreen() {
                 now={loadedAt}
                 onToggle={() => setOpen((cur) => (cur === u.id ? null : u.id))}
                 onChanged={(next) => changed(u.id, next)}
+                onRemoved={() => removed(u.id)}
               />
             ))}
           </Card>
@@ -190,6 +195,7 @@ function UserRow({
   now,
   onToggle,
   onChanged,
+  onRemoved,
 }: {
   user: AppUser;
   first: boolean;
@@ -198,9 +204,10 @@ function UserRow({
   now: number;
   onToggle: () => void;
   onChanged: (role: UserRole) => void;
+  onRemoved: () => void;
 }) {
   const { colors } = useTheme();
-  const [busy, setBusy] = useState<UserRole | null>(null);
+  const [busy, setBusy] = useState<UserRole | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const choose = async (next: UserRole) => {
@@ -219,13 +226,29 @@ function UserRow({
     onChanged(next);
   };
 
+  const remove = async () => {
+    const sales = user.total_sales === 1 ? '1 sale' : `${user.total_sales} sales`;
+    const ok = await confirmDestructive(
+      `Delete ${user.full_name}?`,
+      `This deletes their account, profile photo and ${sales} from the Leaderboard. They can’t sign in again unless they sign up with the team code. This can’t be undone.`,
+      'Delete user',
+    );
+    if (!ok) return;
+    setBusy('delete');
+    setError(null);
+    const failed = await removeUser(user.id);
+    setBusy(null);
+    if (failed) return setError(failed);
+    onRemoved();
+  };
+
   const tone = user.role === 'admin' ? colors.brandText : user.role === 'editor' ? colors.blueText : colors.textTertiary;
   return (
     <View style={[styles.rowWrap, !first && { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${user.full_name}, ${ROLE_LABEL[user.role]}`}
-        accessibilityHint={me ? undefined : 'Change role'}
+        accessibilityHint={me ? undefined : 'Change role or delete'}
         onPress={me ? undefined : onToggle}
         haptic={!me}
         style={styles.row}>
@@ -278,6 +301,18 @@ function UserRow({
               </Pressable>
             );
           })}
+          {user.role === 'admin' ? (
+            <Text variant="caption" color="textTertiary">
+              To delete an admin, make them a member first.
+            </Text>
+          ) : (
+            <Pressable accessibilityRole="button" disabled={!!busy} onPress={remove} style={styles.delete}>
+              {busy === 'delete' ? <ActivityIndicator size="small" color={colors.danger} /> : null}
+              <Text variant="subheadline" style={[styles.bold, { color: colors.danger }]}>
+                {busy === 'delete' ? 'Deleting…' : 'Delete user'}
+              </Text>
+            </Pressable>
+          )}
           {error ? (
             <Text variant="footnote" color="danger">
               {error}
@@ -307,6 +342,7 @@ const styles = StyleSheet.create({
   role: { fontWeight: '700', letterSpacing: 0.6 },
   picker: { gap: Spacing.sm, paddingLeft: 56 },
   option: { borderRadius: Radius.input, padding: Spacing.md, gap: 2, borderWidth: 1 },
+  delete: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm },
   optionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   center: { textAlign: 'center' },
 });

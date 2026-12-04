@@ -5,6 +5,7 @@
 // Rules ported from Pulse Board:
 // - notify everyone who opted in to that kind of sale (profiles.notify_membership / notify_order)
 // - never notify the seller
+// - never notify for accounts hidden from the Leaderboard (profiles.hide_from_leaderboard)
 // - send at most once per sale (claims sales.notified_at atomically)
 // - send to the phone apps and to browsers (../_shared/push.ts), pruning dead devices
 //
@@ -46,9 +47,11 @@ Deno.serve(async (req) => {
 
   const prefColumn = sale.kind === 'membership' ? 'notify_membership' : 'notify_order';
   const [{ data: seller }, { data: recipients }] = await Promise.all([
-    db.from('profiles').select('full_name').eq('id', sale.user_id).single(),
+    db.from('profiles').select('full_name, hide_from_leaderboard').eq('id', sale.user_id).single(),
     db.from('profiles').select('id').eq(prefColumn, true).neq('id', sale.user_id),
   ]);
+  // Accounts kept off the Leaderboard (the store reviewers' sign-in) never alert the team.
+  if (seller?.hide_from_leaderboard) return Response.json({ skipped: 'hidden account' });
   const ids = (recipients ?? []).map((r) => r.id);
   const name = seller?.full_name ?? 'Someone';
   const what = sale.kind === 'membership' ? 'added a membership' : 'added a $150+ order';

@@ -65,14 +65,16 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
   const load = useCallback(async () => {
     if (!supabase || !enabled) return;
     const id = ++request.current;
-    const [board, recent] = await Promise.all([
+    const [board, recent, { data: auth }] = await Promise.all([
       allTime ? supabase.rpc('leaderboard_all_time') : supabase.rpc('leaderboard', { p_week: week }),
       supabase
         .from('sales')
-        .select('id, user_id, kind, created_at, profiles(full_name), sale_kudos(user_id)')
+        .select('id, user_id, kind, created_at, profiles(full_name, hide_from_leaderboard), sale_kudos(user_id)')
         .order('created_at', { ascending: false })
-        .limit(15),
+        .limit(30),
+      supabase.auth.getSession(),
     ]);
+    const me = auth.session?.user.id;
     if (id !== request.current) return; // A newer load already landed.
     if (board.error || recent.error) {
       setError(friendly((board.error ?? recent.error)!.message));
@@ -81,18 +83,22 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
     setError(null);
     setRows((board.data as RpcRow[]).map(toRow));
     setFeed(
-      (recent.data ?? []).map((s) => {
-        const profile = s.profiles as unknown as { full_name: string } | null;
-        const kudos = (s.sale_kudos as unknown as { user_id: string }[] | null) ?? [];
-        return {
-          id: s.id as string,
-          userId: s.user_id as string,
-          kind: s.kind as SaleKind,
-          fullName: profile?.full_name ?? 'Someone',
-          createdAt: s.created_at as string,
-          kudosBy: kudos.map((k) => k.user_id),
-        };
-      }),
+      (recent.data ?? [])
+        // Accounts kept off the board (the store reviewers' sign-in) only see their own sales here.
+        .filter((s) => !(s.profiles as unknown as { hide_from_leaderboard: boolean } | null)?.hide_from_leaderboard || s.user_id === me)
+        .slice(0, 15)
+        .map((s) => {
+          const profile = s.profiles as unknown as { full_name: string } | null;
+          const kudos = (s.sale_kudos as unknown as { user_id: string }[] | null) ?? [];
+          return {
+            id: s.id as string,
+            userId: s.user_id as string,
+            kind: s.kind as SaleKind,
+            fullName: profile?.full_name ?? 'Someone',
+            createdAt: s.created_at as string,
+            kudosBy: kudos.map((k) => k.user_id),
+          };
+        }),
     );
   }, [allTime, week, enabled]);
 

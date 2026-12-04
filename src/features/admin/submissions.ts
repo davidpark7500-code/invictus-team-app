@@ -158,6 +158,20 @@ export async function setUserRole(id: string, role: UserRole): Promise<string | 
   return error ? error.message : null;
 }
 
+/**
+ * Admins: delete someone's account for good (admin_remove_member, migration 0004). Their profile,
+ * sales, kudos and devices go with it; another admin has to be made a member first.
+ * Their profile photos are removed from storage first (migration 0031 lets admins do that).
+ */
+export async function removeUser(id: string): Promise<string | null> {
+  if (!supabase) return 'Not connected to the server.';
+  const { data: files } = await supabase.storage.from('avatars').list(id);
+  if (files?.length) await supabase.storage.from('avatars').remove(files.map((f) => `${id}/${f.name}`));
+  const { error } = await supabase.rpc('admin_remove_member', { p_user: id });
+  if (!error) return null;
+  return /network|fetch/i.test(error.message) ? 'No connection. Try again in a moment.' : error.message;
+}
+
 // ---------------------------------------------------------------- showing a change
 
 const LABELS: Record<string, string> = {
