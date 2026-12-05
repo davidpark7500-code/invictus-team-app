@@ -20,6 +20,7 @@ export default function SignInScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [teamCode, setTeamCode] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -145,17 +146,32 @@ export default function SignInScreen() {
                 />
               ) : null}
               {forgot ? null : (
-                <TextInput
-                  style={field}
-                  placeholder={signingUp || resetting ? (resetting ? 'New password (8+ characters)' : 'Password (8+ characters)') : 'Password'}
-                  placeholderTextColor={placeholder}
-                  secureTextEntry
-                  textContentType={signingUp || resetting ? 'newPassword' : 'password'}
-                  autoComplete={signingUp || resetting ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChangeText={setPassword}
-                  onSubmitEditing={submit}
-                />
+                <View>
+                  <TextInput
+                    style={[field, styles.passwordInput]}
+                    placeholder={signingUp || resetting ? (resetting ? 'New password (8+ characters)' : 'Password (8+ characters)') : 'Password'}
+                    placeholderTextColor={placeholder}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType={signingUp || resetting ? 'newPassword' : 'password'}
+                    autoComplete={signingUp || resetting ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChangeText={setPassword}
+                    onSubmitEditing={submit}
+                  />
+                  {/* Lets people check what they typed, so a slip doesn't lock them out. */}
+                  <Pressable
+                    onPress={() => setShowPassword((v) => !v)}
+                    hitSlop={8}
+                    style={styles.showToggle}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
+                    <Text variant="subheadline" style={{ color: colors.brandText, fontWeight: '600' }}>
+                      {showPassword ? 'Hide' : 'Show'}
+                    </Text>
+                  </Pressable>
+                </View>
               )}
               {signingUp ? (
                 <TextInput
@@ -218,5 +234,7 @@ const styles = StyleSheet.create({
   hint: { marginTop: -Spacing.xs, paddingHorizontal: Spacing.xs },
   inlineLink: { alignSelf: 'center', paddingVertical: Spacing.xs },
   code: { fontSize: 22, letterSpacing: 4, fontVariant: ['tabular-nums'] },
+  passwordInput: { paddingRight: 72 },
+  showToggle: { position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: Spacing.lg },
   input: { height: 48, borderRadius: Radius.input, paddingHorizontal: Spacing.lg, fontSize: 17 },
 });
