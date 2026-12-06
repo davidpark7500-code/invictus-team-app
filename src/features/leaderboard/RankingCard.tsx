@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   LinearTransition,
   useAnimatedStyle,
@@ -95,6 +96,12 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
   const reduce = useReducedMotion();
   const router = useRouter();
 
+  // A firm tap on the phone when you move up a place (#1 also gets the celebration's buzz).
+  const myClimb = moves[meId]?.stamp;
+  useEffect(() => {
+    if (myClimb && Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  }, [myClimb]);
+
   return (
     <Glass content radius={22} tintColor={colors.cardGlass} style={[styles.card, { borderColor: colors.border }]}>
       <View style={styles.header}>
@@ -138,13 +145,42 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
             </View>
             <Text style={[styles.stat, { width: w, color: row.memberships ? colors.brandText : colors.textTertiary }]}>{row.memberships}</Text>
             <Text style={[styles.stat, { width: w, color: row.orders ? colors.blueText : colors.textTertiary }]}>{row.orders}</Text>
-            <Text style={[styles.stat, styles.total, { width: w + PTS_EXTRA, color: row.points ? colors.text : colors.textTertiary }]}>
-              {row.points}
-            </Text>
+            <Points value={row.points} boardKey={boardKey} width={w + PTS_EXTRA} />
           </Animated.View>
         );
       })}
     </Glass>
+  );
+}
+
+/**
+ * Points pop and turn gold for a moment when they go up, so everyone sees who just scored.
+ * Switching boards (this week, all time) changes the numbers without the pop.
+ */
+function Points({ value, boardKey, width }: { value: number; boardKey: string; width: number }) {
+  const { colors } = useTheme();
+  const reduce = useReducedMotion();
+  const [prev, setPrev] = useState({ value, boardKey });
+  const [lit, setLit] = useState({ n: 0, on: false });
+  if (prev.value !== value || prev.boardKey !== boardKey) {
+    if (prev.boardKey === boardKey && value > prev.value) setLit({ n: lit.n + 1, on: true });
+    setPrev({ value, boardKey });
+  }
+
+  const pop = useSharedValue(1);
+  useEffect(() => {
+    if (!lit.n) return;
+    if (!reduce) pop.set(withSequence(withTiming(1.35, { duration: 140 }), withSpring(1, { damping: 13, stiffness: 240 })));
+    const id = setTimeout(() => setLit((l) => ({ ...l, on: false })), 1400);
+    return () => clearTimeout(id);
+  }, [lit.n, pop, reduce]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+
+  const color = lit.on ? colors.brandText : value ? colors.text : colors.textTertiary;
+  return (
+    <Animated.View style={[{ width, transformOrigin: 'right center' }, popStyle]}>
+      <Text style={[styles.stat, styles.total, { color }]}>{value}</Text>
+    </Animated.View>
   );
 }
 
