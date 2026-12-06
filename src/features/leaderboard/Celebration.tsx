@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass } from '@/components/glass/Glass';
-import { Burst } from '@/components/motion/Burst';
+import { GoldRings } from '@/components/motion/GoldRings';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -45,11 +45,10 @@ export function useCelebrationMoments(me: RankedRow | undefined, boardKey: strin
 }
 
 /**
- * Gold confetti, a success buzz and a short banner. Each moment plays once per week per phone,
+ * Gold rings from your photo, a success buzz and a short banner. Each moment plays once per week per phone,
  * so it stays special.
  */
 export function Celebration({ moment, week }: { moment: { kind: CelebrationKind; n: number } | null; week: string }) {
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [play, setPlay] = useState<{ kind: CelebrationKind; n: number } | null>(null);
 
@@ -69,7 +68,7 @@ export function Celebration({ moment, week }: { moment: { kind: CelebrationKind;
   if (!play) return null;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Burst trigger={play.n} x={width / 2} y={insets.top + 150} />
+      <GoldRings trigger={play.n} />
       <Banner key={play.n} text={MESSAGE[play.kind]} top={insets.top + Spacing.sm} />
     </View>
   );

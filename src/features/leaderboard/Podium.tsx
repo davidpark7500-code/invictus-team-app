@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 
+import { setRingAnchor } from '@/components/motion/GoldRings';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -58,7 +59,9 @@ function Place({ row, delay, me }: { row: RankedRow; delay: number; me: boolean 
     <View style={styles.place}>
       <Animated.View style={[styles.person, personStyle]}>
         {first ? <Icon name="cup" size={18} color={colors.brand} style={styles.trophy} /> : null}
-        <View style={[styles.ring, { borderColor: ring, width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
+        <View
+          ref={me ? (v) => setRingAnchor('podium', v) : undefined}
+          style={[styles.ring, { borderColor: ring, width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
           {row.photoUrl ? (
             <Image source={{ uri: row.photoUrl }} style={{ width: size, height: size, borderRadius: size / 2 }} contentFit="cover" />
           ) : (

@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Glass } from '@/components/glass/Glass';
+import { setRingAnchor } from '@/components/motion/GoldRings';
 import { Icon } from '@/components/ui/Icon';
 import { Pressable } from '@/components/ui/Pressable';
 import { Text } from '@/components/ui/Text';
@@ -47,10 +48,11 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
-function Avatar({ row }: { row: RankedRow }) {
+function Avatar({ row, me }: { row: RankedRow; me: boolean }) {
   const { colors } = useTheme();
   return (
-    <View style={styles.avatarWrap}>
+    // Your photo is where the gold rings start when you take #1 (if the podium isn't on screen).
+    <View ref={me ? (v) => setRingAnchor('row', v) : undefined} style={styles.avatarWrap}>
       {row.photoUrl ? (
         <Image source={{ uri: row.photoUrl }} style={styles.avatar} contentFit="cover" />
       ) : (
@@ -126,7 +128,7 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
               i > 0 && { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
               me && { backgroundColor: colors.brandSoft },
             ]}>
-            <Avatar row={row} />
+            <Avatar row={row} me={me} />
             {/* Names wrap; never truncate. The tinted row marks "you". */}
             <View style={styles.nameCol}>
               <View style={styles.nameWrap}>
