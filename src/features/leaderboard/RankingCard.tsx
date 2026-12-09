@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   LinearTransition,
@@ -116,6 +116,8 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
           PTS
         </Text>
       </View>
+      {/* A different board (other week, all time) draws fresh: only live changes on the same board slide. */}
+      <Fragment key={boardKey}>
       {rows.map((row, i) => {
         const me = row.userId === meId;
         return (
@@ -151,6 +153,7 @@ export function RankingCard({ rows, meId, title, boardKey = '' }: { rows: Ranked
           </Animated.View>
         );
       })}
+      </Fragment>
     </Glass>
   );
 }

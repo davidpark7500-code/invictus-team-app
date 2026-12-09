@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { noteEngaged } from '@/features/account/engagement';
 
+import { currentWeek } from './period';
 import { type BoardRow, type SaleKind } from './rank';
 
 /** Ported from Pulse Board. A member can undo their own tap for this long. */
@@ -57,22 +58,31 @@ function friendly(message: string) {
  * app returns to the foreground.
  */
 export function useLeaderboard({ week, allTime, enabled }: { week: string; allTime: boolean; enabled: boolean }) {
-  const [rows, setRows] = useState<BoardRow[] | null>(null);
+  // Every board loaded so far, by key ("all" or a week's Wednesday). Switching This week / All time
+  // shows the other one at once (it's fetched alongside), instead of the old numbers reshuffling
+  // into the new ones when they arrive.
+  const [boards, setBoards] = useState<Record<string, BoardRow[]>>({});
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
+  const key = allTime ? 'all' : week;
 
   const load = useCallback(async () => {
     if (!supabase || !enabled) return;
+    const client = supabase;
     const id = ++request.current;
-    const [board, recent, { data: auth }] = await Promise.all([
-      allTime ? supabase.rpc('leaderboard_all_time') : supabase.rpc('leaderboard', { p_week: week }),
-      supabase
+    const fetchBoard = (k: string) => (k === 'all' ? client.rpc('leaderboard_all_time') : client.rpc('leaderboard', { p_week: k }));
+    // The board on screen, plus the one the switch would show next.
+    const other = allTime ? currentWeek() : 'all';
+    const [board, second, recent, { data: auth }] = await Promise.all([
+      fetchBoard(key),
+      fetchBoard(other),
+      client
         .from('sales')
         .select('id, user_id, kind, created_at, profiles(full_name, hide_from_leaderboard), sale_kudos(user_id)')
         .order('created_at', { ascending: false })
         .limit(30),
-      supabase.auth.getSession(),
+      client.auth.getSession(),
     ]);
     const me = auth.session?.user.id;
     if (id !== request.current) return; // A newer load already landed.
@@ -81,7 +91,11 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
       return;
     }
     setError(null);
-    setRows((board.data as RpcRow[]).map(toRow));
+    setBoards((b) => ({
+      ...b,
+      [key]: (board.data as RpcRow[]).map(toRow),
+      ...(second.error ? {} : { [other]: (second.data as RpcRow[]).map(toRow) }),
+    }));
     setFeed(
       (recent.data ?? [])
         // Accounts kept off the board (the store reviewers' sign-in) only see their own sales here.
@@ -100,7 +114,7 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
           };
         }),
     );
-  }, [allTime, week, enabled]);
+  }, [allTime, key, enabled]);
 
   // Runs on first view, whenever the period changes and each time the tab comes back into view.
   useFocusEffect(
@@ -134,7 +148,7 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
     };
   }, [load, enabled]);
 
-  return { rows, feed, error, reload: load };
+  return { rows: boards[key] ?? null, feed, error, reload: load };
 }
 
 /** Logs one sale for the signed-in person. Returns an error message, or null. */

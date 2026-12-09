@@ -224,7 +224,7 @@ export default function LeaderboardScreen() {
               <BoardSkeleton />
             ) : (
               <>
-                {query ? null : <Podium rows={rows} meId={meId} />}
+                {query ? null : <Podium rows={rows} meId={meId} boardKey={boardKey} />}
                 <RankingCard rows={shown} meId={meId} title="Ranking" boardKey={boardKey} />
               </>
             )}
