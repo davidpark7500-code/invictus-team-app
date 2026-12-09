@@ -60,6 +60,7 @@ export const icons = {
   external: { ios: 'arrow.up.right', md: 'open_in_new' },
   reorder: { ios: 'arrow.up.arrow.down', md: 'swap_vert' },
   feedback: { ios: 'text.bubble.fill', md: 'feedback' },
+  chart: { ios: 'chart.bar.fill', md: 'bar_chart' },
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -148,6 +148,7 @@ export default function AccountScreen() {
                 variant="glass"
                 onPress={() => router.push('/users')}
               />
+              <Button label="Sales totals" icon="chart" variant="glass" onPress={() => router.push('/sales-totals')} />
               <Text variant="caption" color="textTertiary">
                 See everyone in the app and change their role. Editors add and change events and resources; nothing they send goes live until you
                 approve it.
