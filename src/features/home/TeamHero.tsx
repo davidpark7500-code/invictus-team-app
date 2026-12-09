@@ -22,14 +22,16 @@ export function TeamHero({ onPress, scrollY }: { onPress?: () => void; scrollY?:
   const reduce = useReducedMotion();
 
   // Scrolling Home: the card dims a little as it leaves. Opacity only: scaling the card, or
-  // sweeping a light band across it, made the photo look soft for a moment on iPhone.
-  const depth = useAnimatedStyle(() => {
+  // sweeping a light band across it, made the photo look soft for a moment on iPhone. The dim
+  // is a dark layer over the card, not the card's own opacity: fading the whole card (photo,
+  // text, rounded clip) means iPhone redraws all of it off screen on every frame of a scroll.
+  const dim = useAnimatedStyle(() => {
     const y = scrollY?.value ?? 0;
-    return reduce ? {} : { opacity: interpolate(y, [0, 420], [1, 0.55], 'clamp') };
+    return { opacity: reduce ? 0 : interpolate(y, [0, 420], [0, 0.45], 'clamp') };
   });
 
   return (
-    <Animated.View entering={FadeIn.duration(500)} style={depth}>
+    <Animated.View entering={FadeIn.duration(500)}>
       <Pressable
         onPress={onPress}
         disabled={!onPress}
@@ -76,6 +78,7 @@ export function TeamHero({ onPress, scrollY }: { onPress?: () => void; scrollY?:
             </View>
           ) : null}
         </Animated.View>
+        <Animated.View style={[styles.dim, dim]} pointerEvents="none" />
         <View style={styles.sheen} pointerEvents="none" />
       </Pressable>
     </Animated.View>
@@ -112,6 +115,7 @@ const styles = StyleSheet.create({
   },
   moreLabel: { fontWeight: '600' },
   moreArrow: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000000' },
   // Thin top highlight, like light catching a glass edge.
   sheen: {
     ...StyleSheet.absoluteFill,

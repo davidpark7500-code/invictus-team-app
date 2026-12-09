@@ -1,6 +1,7 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { use } from 'react';
-import { Platform, ScrollView, type ScrollViewProps, StyleSheet, View } from 'react-native';
+import { Platform, type ScrollViewProps, StyleSheet, View } from 'react-native';
+import Animated, { type SharedValue, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTabRootScroll } from '@/components/ui/TabHeader';
@@ -15,13 +16,19 @@ type Props = ScrollViewProps & {
    * like Leaderboard, so the logo row lands in the same spot on every tab.
    */
   tabRoot?: boolean;
+  /**
+   * Set to how far the screen has scrolled from where it rests, on the UI thread, for
+   * scroll-linked effects. Sending each scroll event through JavaScript instead made Home
+   * scroll at about 40 frames a second on iPhone.
+   */
+  scrollY?: SharedValue<number>;
 };
 
 /**
  * Scrollable screen body. On iOS the native large-title header and the
  * tab bar manage insets, so content scrolls under glass automatically.
  */
-export function Screen({ children, contentContainerStyle, playerInset = true, tabRoot = false, ...rest }: Props) {
+export function Screen({ children, contentContainerStyle, playerInset = true, tabRoot = false, scrollY, onScroll, ...rest }: Props) {
   const insets = useSafeAreaInsets();
   const tabTop = useTabRootScroll();
   const glow = useScreenGlowStyle();
@@ -32,12 +39,15 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
   const headerHeight = use(HeaderHeightContext) ?? 0;
   const ownTop = StyleSheet.flatten(contentContainerStyle)?.paddingTop;
   const androidTop = Math.max(headerHeight, insets.top) + (typeof ownTop === 'number' ? ownTop : Spacing.lg);
+  const trackScroll = useAnimatedScrollHandler((e) => {
+    if (scrollY) scrollY.set(e.contentOffset.y + (e.contentInset?.top ?? 0));
+  });
 
   return (
     // The ScrollView must be the screen's first view, or iOS won't shrink the tab bar on
     // scroll; the glow is its background (see useScreenGlowStyle).
     <View style={styles.screen}>
-      <ScrollView
+      <Animated.ScrollView
         contentInsetAdjustmentBehavior={tabRoot ? tabTop.contentInsetAdjustmentBehavior : 'automatic'}
         keyboardDismissMode="on-drag"
         style={[styles.scroll, glow]}
@@ -52,9 +62,11 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
           contentContainerStyle,
           !tabRoot && Platform.OS === 'android' && { paddingTop: androidTop },
         ]}
-        {...rest}>
+        {...rest}
+        onScroll={scrollY ? trackScroll : onScroll}
+        scrollEventThrottle={scrollY ? 16 : rest.scrollEventThrottle}>
         <View style={styles.column}>{children}</View>
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

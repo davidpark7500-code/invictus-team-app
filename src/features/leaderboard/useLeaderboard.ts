@@ -41,6 +41,9 @@ const toRow = (r: RpcRow): BoardRow => ({
   photoUrl: r.photo_url,
 });
 
+/** Whether two loads came back with the same contents. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /** The device's own calendar day ("YYYY-MM-DD"), as Pulse Board sends it, so a late-evening sale lands on the right day. */
 function localDate(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -91,30 +94,43 @@ export function useLeaderboard({ week, allTime, enabled }: { week: string; allTi
       return;
     }
     setError(null);
-    setBoards((b) => ({
-      ...b,
-      [key]: (board.data as RpcRow[]).map(toRow),
-      ...(second.error ? {} : { [other]: (second.data as RpcRow[]).map(toRow) }),
-    }));
-    setFeed(
-      (recent.data ?? [])
-        // Accounts kept off the board (the store reviewers' sign-in) only see their own sales here.
-        .filter((s) => !(s.profiles as unknown as { hide_from_leaderboard: boolean } | null)?.hide_from_leaderboard || s.user_id === me)
-        .slice(0, 15)
-        .map((s) => {
-          const profile = s.profiles as unknown as { full_name: string } | null;
-          const kudos = (s.sale_kudos as unknown as { user_id: string }[] | null) ?? [];
-          return {
-            id: s.id as string,
-            userId: s.user_id as string,
-            kind: s.kind as SaleKind,
-            fullName: profile?.full_name ?? 'Someone',
-            createdAt: s.created_at as string,
-            kudosBy: kudos.map((k) => k.user_id),
-          };
-        }),
-    );
+    setBoards((b) => {
+      const next = { ...b, [key]: (board.data as RpcRow[]).map(toRow) };
+      if (!second.error) next[other] = (second.data as RpcRow[]).map(toRow);
+      // Same numbers as on screen (most reloads on focus): keep the old lists, so the whole
+      // board doesn't redraw for nothing.
+      for (const k of [key, other]) if (b[k] && next[k] && same(b[k], next[k])) next[k] = b[k];
+      return next[key] === b[key] && next[other] === b[other] ? b : next;
+    });
+    const items: FeedItem[] = (recent.data ?? [])
+      // Accounts kept off the board (the store reviewers' sign-in) only see their own sales here.
+      .filter((s) => !(s.profiles as unknown as { hide_from_leaderboard: boolean } | null)?.hide_from_leaderboard || s.user_id === me)
+      .slice(0, 15)
+      .map((s) => {
+        const profile = s.profiles as unknown as { full_name: string } | null;
+        const kudos = (s.sale_kudos as unknown as { user_id: string }[] | null) ?? [];
+        return {
+          id: s.id as string,
+          userId: s.user_id as string,
+          kind: s.kind as SaleKind,
+          fullName: profile?.full_name ?? 'Someone',
+          createdAt: s.created_at as string,
+          kudosBy: kudos.map((k) => k.user_id),
+        };
+      });
+    setFeed((f) => (same(f, items) ? f : items));
   }, [allTime, key, enabled]);
+
+  // Every tab is built in the background when the app starts, so load right away: by the time
+  // the Leaderboard is opened its numbers are already drawn, instead of placeholder rows that
+  // turn into the full board a moment later (that swap was the pause on first open).
+  const latest = useRef(load);
+  useEffect(() => {
+    latest.current = load;
+  });
+  useEffect(() => {
+    if (enabled) latest.current();
+  }, [enabled]);
 
   // Runs on first view, whenever the period changes and each time the tab comes back into view.
   useFocusEffect(

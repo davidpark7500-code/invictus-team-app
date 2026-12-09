@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { type NativeScrollEvent, type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
 import { Countdown } from '@/components/motion/Countdown';
@@ -40,11 +40,9 @@ export default function HomeScreen() {
 
   // How far Home has scrolled (from where it rests), for the team photo's parallax.
   const scrollY = useSharedValue(0);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
-    scrollY.set(e.nativeEvent.contentOffset.y + (e.nativeEvent.contentInset?.top ?? 0));
 
   return (
-    <Screen tabRoot onScroll={onScroll} scrollEventThrottle={16}>
+    <Screen tabRoot scrollY={scrollY}>
       <View style={styles.top}>
         <View style={styles.brand}>
           <BrandLogo width={150} />
