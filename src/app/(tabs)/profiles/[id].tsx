@@ -40,7 +40,7 @@ export default function ProfileDetailScreen() {
         <Text variant="title1" style={styles.center}>
           {profile.firstNames} {profile.lastName}
         </Text>
-        <Pill label={pinLabel(profile)} />
+        <Pill label={pinLabel(profile)} foil />
       </View>
 
       {profile.videoSource ? (

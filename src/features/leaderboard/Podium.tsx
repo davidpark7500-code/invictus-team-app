@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 
+import { Foil, FOIL_COLORS, FOIL_INK } from '@/components/motion/Foil';
 import { setRingAnchor } from '@/components/motion/GoldRings';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
@@ -47,7 +48,8 @@ export function Podium({ rows, meId, boardKey }: { rows: RankedRow[]; meId: stri
 }
 
 function Place({ row, delay, animate, me }: { row: RankedRow; delay: number; animate: boolean; me: boolean }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const dark = scheme === 'dark';
   const reduce = useReducedMotion();
   const still = reduce || !animate;
   const rise = useSharedValue(still ? 1 : 0);
@@ -73,7 +75,14 @@ function Place({ row, delay, animate, me }: { row: RankedRow; delay: number; ani
         {first ? <Icon name="cup" size={18} color={colors.brand} style={styles.trophy} /> : null}
         <View
           ref={me ? (v) => setRingAnchor('podium', v) : undefined}
-          style={[styles.ring, { borderColor: ring, width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 }]}>
+          style={[
+            styles.ring,
+            { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2 },
+            // #1 wears a foil ring; 2nd and 3rd keep their metal colours.
+            first ? styles.foilRing : { borderColor: ring },
+          ]}>
+          {first ? <Foil style={{ borderRadius: (size + 8) / 2 }} /> : null}
+          {first ? <View style={[styles.foilGap, { width: size + 2, height: size + 2, borderRadius: (size + 2) / 2, backgroundColor: colors.background }]} /> : null}
           {row.photoUrl ? (
             <Image source={{ uri: row.photoUrl }} style={{ width: size, height: size, borderRadius: size / 2 }} contentFit="cover" />
           ) : (
@@ -91,12 +100,31 @@ function Place({ row, delay, animate, me }: { row: RankedRow; delay: number; ani
       </Animated.View>
       <View style={[styles.step, { height: STEP[level] }]}>
         <Animated.View style={[styles.stepInner, stepStyle]}>
-          <LinearGradient colors={[`${ring}55`, `${ring}10`]} style={[StyleSheet.absoluteFill, styles.stepFill]} />
-          <Text style={[styles.placeNumber, { color: ring }]}>{row.rank}</Text>
+          {first ? (
+            <>
+              {/* Foil at the strength of the other steps' metal tint, so #1 shines without
+                  outshining the sale buttons, fading into the background toward the bottom. */}
+              <Foil style={[styles.stepFill, { opacity: dark ? 0.42 : 0.6 }]} />
+              <LinearGradient
+                colors={[withAlpha(colors.background, 0), withAlpha(colors.background, dark ? 0.85 : 0.7)]}
+                locations={[0.1, 1]}
+                style={[StyleSheet.absoluteFill, styles.stepFill]}
+              />
+              <View style={[StyleSheet.absoluteFill, styles.stepFill, styles.foilRim]} />
+            </>
+          ) : (
+            <LinearGradient colors={[`${ring}55`, `${ring}10`]} style={[StyleSheet.absoluteFill, styles.stepFill]} />
+          )}
+          <Text style={[styles.placeNumber, { color: first ? (dark ? FOIL_COLORS[0] : FOIL_INK) : ring }]}>{row.rank}</Text>
         </Animated.View>
       </View>
     </View>
   );
+}
+
+function withAlpha(hex: string, a: number) {
+  const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
 function firstName(full: string) {
@@ -114,6 +142,10 @@ const styles = StyleSheet.create({
   person: { alignItems: 'center', gap: 2, marginBottom: Spacing.sm },
   trophy: { marginBottom: 2 },
   ring: { borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
+  foilRing: { borderWidth: 0, overflow: 'hidden' },
+  foilGap: { position: 'absolute' },
+  // A thin bright edge along the top, where light catches foil.
+  foilRim: { borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
   initials: { alignItems: 'center', justifyContent: 'center' },
   initialsText: { fontSize: 16, fontWeight: '700' },
   name: { fontWeight: '700', marginTop: 4, maxWidth: '100%' },

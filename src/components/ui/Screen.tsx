@@ -4,6 +4,7 @@ import { Platform, type ScrollViewProps, StyleSheet, View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Grain } from '@/components/motion/Grain';
 import { useTabRootScroll } from '@/components/ui/TabHeader';
 import { useScreenGlowStyle } from '@/features/leaderboard/GlowBackground';
 import { MaxContentWidth, Spacing } from '@/theme/tokens';
@@ -65,6 +66,7 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
         {...rest}
         onScroll={scrollY ? trackScroll : onScroll}
         scrollEventThrottle={scrollY ? 16 : rest.scrollEventThrottle}>
+        {Platform.OS === 'web' ? null : <Grain style={styles.grain} />}
         <View style={styles.column}>{children}</View>
       </Animated.ScrollView>
     </View>
@@ -76,4 +78,6 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { alignItems: 'center', paddingHorizontal: Spacing.lg },
   column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.lg },
+  // Past both ends, so pulling the list beyond its edges doesn't show a grain-free strip.
+  grain: { top: -1000, bottom: -1000 },
 });

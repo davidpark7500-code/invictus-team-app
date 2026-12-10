@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
+import { Grain } from '@/components/motion/Grain';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** "rgba(r,g,b,a)" -> SVG colour + opacity (stopColor doesn't take alpha everywhere). */
@@ -55,6 +56,7 @@ export function GlowBackground() {
         locations={[0, 0.3, 1]}
         style={styles.fade}
       />
+      <Grain />
     </View>
   );
 }

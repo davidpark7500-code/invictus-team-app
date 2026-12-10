@@ -15,6 +15,7 @@ import { Celebration, useCelebrationMoments } from '@/features/leaderboard/Celeb
 import { FeedRow } from '@/features/leaderboard/FeedRow';
 import { Podium } from '@/features/leaderboard/Podium';
 import { RankingCard } from '@/features/leaderboard/RankingCard';
+import { Grain } from '@/components/motion/Grain';
 import { Shimmer } from '@/components/motion/Shimmer';
 import { pointsOf, rankRows, type SaleKind } from '@/features/leaderboard/rank';
 import { SaleButton } from '@/features/leaderboard/SaleButton';
@@ -135,6 +136,7 @@ export default function LeaderboardScreen() {
           styles.content,
           { paddingTop: tabTop.paddingTop, paddingBottom: insets.bottom + (Platform.OS === 'ios' ? 72 : 120) },
         ]}>
+        {Platform.OS === 'web' ? null : <Grain style={styles.grain} />}
         <View style={styles.column}>
           <TabHeader title="Pulse" subtitle="Membership Leaderboard" />
 
@@ -384,6 +386,7 @@ function WeekArrow({ dir, disabled, onPress }: { dir: 'prev' | 'next'; disabled:
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  grain: { top: -1000, bottom: -1000 },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   content: { alignItems: 'center', paddingHorizontal: Spacing.lg },
   column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.lg },
