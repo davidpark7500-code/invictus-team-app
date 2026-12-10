@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass, GlassGroup } from '@/components/glass/Glass';
 import { Icon } from '@/components/ui/Icon';
+import { StatusBarFade } from '@/components/ui/StatusBarFade';
 import { TabHeader, useTabRootScroll } from '@/components/ui/TabHeader';
 import { Text } from '@/components/ui/Text';
 import { currentWeek, formatWeekEnd, formatWeekRange, LAUNCH_WEEK, shiftWeek } from '@/features/leaderboard/period';
@@ -79,6 +88,11 @@ export default function LeaderboardScreen() {
   }, [live, board.rows, period, week, meId, counting, extra.membership, extra.order]);
 
   const glow = useScreenGlowStyle();
+  // How far the board has moved from where it rests, for the status bar cover.
+  const moved = useSharedValue(0);
+  const trackScroll = useAnimatedScrollHandler((e) => {
+    moved.set(e.contentOffset.y + (e.contentInset?.top ?? 0));
+  });
   const me = rows.find((r) => r.userId === meId);
   const canFix = period === 'week' && week === thisWeek && !!me && me.total > 0;
   const shown = useMemo(() => {
@@ -129,7 +143,9 @@ export default function LeaderboardScreen() {
 
   return (
     <View style={styles.root}>
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={trackScroll}
+        scrollEventThrottle={16}
         style={[styles.scroll, glow]}
         contentInsetAdjustmentBehavior={tabTop.contentInsetAdjustmentBehavior}
         contentContainerStyle={[
@@ -262,7 +278,8 @@ export default function LeaderboardScreen() {
             </Text>
           ) : null}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      {Platform.OS === 'web' ? null : <StatusBarFade scrollY={moved} />}
       <Celebration moment={moment} week={week} />
       <FixCountSheet
         open={fixing}

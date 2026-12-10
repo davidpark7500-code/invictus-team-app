@@ -1,10 +1,11 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { use } from 'react';
 import { Platform, type ScrollViewProps, StyleSheet, View } from 'react-native';
-import Animated, { type SharedValue, useAnimatedScrollHandler } from 'react-native-reanimated';
+import Animated, { type SharedValue, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Grain } from '@/components/motion/Grain';
+import { StatusBarFade } from '@/components/ui/StatusBarFade';
 import { useTabRootScroll } from '@/components/ui/TabHeader';
 import { useScreenGlowStyle } from '@/features/leaderboard/GlowBackground';
 import { MaxContentWidth, Spacing } from '@/theme/tokens';
@@ -40,9 +41,20 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
   const headerHeight = use(HeaderHeightContext) ?? 0;
   const ownTop = StyleSheet.flatten(contentContainerStyle)?.paddingTop;
   const androidTop = Math.max(headerHeight, insets.top) + (typeof ownTop === 'number' ? ownTop : Spacing.lg);
+  // How far the list has moved from where it rests, for the status bar cover (and the caller).
+  const moved = useSharedValue(0);
   const trackScroll = useAnimatedScrollHandler((e) => {
-    if (scrollY) scrollY.set(e.contentOffset.y + (e.contentInset?.top ?? 0));
+    const y = e.contentOffset.y + (e.contentInset?.top ?? 0);
+    moved.set(y);
+    if (scrollY) scrollY.set(y);
   });
+  // Screens that page in more rows on scroll keep their JavaScript handler.
+  const jsScroll: ScrollViewProps['onScroll'] = onScroll
+    ? (e) => {
+        moved.set(e.nativeEvent.contentOffset.y + (e.nativeEvent.contentInset?.top ?? 0));
+        onScroll(e);
+      }
+    : undefined;
 
   return (
     // The ScrollView must be the screen's first view, or iOS won't shrink the tab bar on
@@ -64,11 +76,12 @@ export function Screen({ children, contentContainerStyle, playerInset = true, ta
           !tabRoot && Platform.OS === 'android' && { paddingTop: androidTop },
         ]}
         {...rest}
-        onScroll={scrollY ? trackScroll : onScroll}
-        scrollEventThrottle={scrollY ? 16 : rest.scrollEventThrottle}>
+        onScroll={jsScroll ?? trackScroll}
+        scrollEventThrottle={16}>
         {Platform.OS === 'web' ? null : <Grain style={styles.grain} />}
         <View style={styles.column}>{children}</View>
       </Animated.ScrollView>
+      {Platform.OS === 'web' ? null : <StatusBarFade scrollY={moved} />}
     </View>
   );
 }

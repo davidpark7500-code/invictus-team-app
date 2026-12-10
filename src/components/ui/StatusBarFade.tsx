@@ -1,35 +1,44 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import Animated, { Extrapolation, interpolate, type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/theme/ThemeProvider';
 
 /**
- * Scrolled content slides under the status bar on the tab screens (they have
- * no navigation bar to blur it), and on the web app opened from the Home
- * Screen. Without this, text runs right under the clock and battery.
- * Solid behind the status bar, then a short fade. Nothing in Safari itself,
- * where the status bar has its own space (top inset 0).
+ * Keeps scrolled text from running under the clock and battery on screens with no
+ * navigation bar. Given the screen's scroll distance, it stays hidden while the screen
+ * is at rest and fades in over the first few points of scroll, so it never sits on the
+ * screen as a bar. The fade is eased over a tall band (strong behind the status bar,
+ * gone well below it), so there's no visible edge across a photo.
+ * Nothing in Safari itself, where the status bar has its own space (top inset 0).
  */
-export function StatusBarFade() {
+export function StatusBarFade({ scrollY }: { scrollY?: SharedValue<number> }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const shown = useAnimatedStyle(() => ({
+    opacity: scrollY ? interpolate(scrollY.get(), [0, 28], [0, 1], Extrapolation.CLAMP) : 1,
+  }));
   if (insets.top === 0) return null;
 
   const height = insets.top + FADE;
-  const solid = withAlpha(colors.background, 0.97);
+  const top = 0.95;
+  // An ease-out curve in steps: a straight two-stop fade shows a line where it ends.
+  const bar = insets.top / height;
+  const stops = [0, bar * 0.7, bar, bar + (1 - bar) * 0.35, bar + (1 - bar) * 0.65, 1];
+  const alphas = [top, top, top * 0.8, top * 0.4, top * 0.12, 0];
   return (
-    <View pointerEvents="none" style={[styles.fade, { height }]}>
+    <Animated.View pointerEvents="none" style={[styles.fade, { height }, shown]}>
       <LinearGradient
-        colors={[solid, solid, withAlpha(colors.background, 0)]}
-        locations={[0, insets.top / height, 1]}
+        colors={alphas.map((a) => withAlpha(colors.background, a)) as [string, string, ...string[]]}
+        locations={stops as [number, number, ...number[]]}
         style={StyleSheet.absoluteFill}
       />
-    </View>
+    </Animated.View>
   );
 }
 
-const FADE = 20;
+const FADE = 44;
 
 export function withAlpha(hex: string, a: number) {
   const h = hex.replace('#', '');

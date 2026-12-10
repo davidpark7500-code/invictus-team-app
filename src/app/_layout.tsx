@@ -4,7 +4,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { StatusBarFade } from '@/components/ui/StatusBarFade';
 import { GlowBackground } from '@/features/leaderboard/GlowBackground';
@@ -80,7 +80,8 @@ function RootNavigator() {
         <Stack.Screen name="p/[token]" />
       </Stack>
       <FloatingMiniPlayer />
-      <StatusBarFade />
+      {/* Phones draw this per screen, tied to its scroll (see Screen). */}
+      {Platform.OS === 'web' ? <StatusBarFade /> : null}
     </View>
   );
 }
